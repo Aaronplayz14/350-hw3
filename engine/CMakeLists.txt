@@ -23,7 +23,9 @@ endif()
 
 set(ECS_ENGINE_FILES
     ECSEngine.h
+    Scene.h
     Entity.h
+    SystemComponents.h
     MathUtil.h
     Keyboard.h
 )
@@ -31,9 +33,14 @@ set(ECS_ENGINE_FILES
 set(ECS_COMPONENT_FILES
     Component.h
     CameraComponent.h
+    CameraFollowerComponent.h
+    CameraShakeComponent.h
     CollisionComponent.h
     InputComponent.h
     LocationComponent.h
+    MovementComponent.h
+    GravityComponent.h
+    RespawnComponent.h
     ScoreComponent.h
     SpawnComponent.h
     SpriteComponent.h
@@ -55,6 +62,7 @@ set(ECS_MANAGER_FILES
     EntityManager.h
     SoundManager.h SoundManager.cpp
     SpriteManager.h SpriteManager.cpp
+    ShaderManager.h
     SystemManager.h
     WindowManager.h WindowManager.cpp
 )

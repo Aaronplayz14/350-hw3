@@ -1,17 +1,26 @@
 #include <fstream>
+#include <iostream>
+#include <memory>
+#include <string>
 
+#include "CameraComponent.h"
+#include "CameraFollowerComponent.h"
+#include "CameraShakeComponent.h"
 #include "CameraSystem.h"
 #include "CollisionComponent.h"
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "ECSEngine.h"
 #include "EntityManager.h"
+#include "GravityComponent.h"
 #include "GravitySystem.h"
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "LocationComponent.h"
 #include "MathUtil.h"
+#include "MovementComponent.h"
 #include "MovementSystem.h"
+#include "RespawnComponent.h"
 #include "ScoreComponent.h"
 #include "ScoreSystem.h"
 #include "SpawnComponent.h"
@@ -28,7 +37,8 @@ std::string gResourcePath = "../assets/";
         ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
-void LoadMap(Engine& engine, const std::string& path, const std::string& file) {}
+void LoadMap([[maybe_unused]] Engine& engine, [[maybe_unused]] const std::string& path,
+             [[maybe_unused]] const std::string& file) {}
 
 int main(int argc, char* argv[]) {
     if (argc >= 3 && argv[1] == std::string("-path")) {
@@ -39,6 +49,7 @@ int main(int argc, char* argv[]) {
 
     // Engine test code
     Engine engine(1024, 768, "Test Engine");
+    auto scene = engine.MakeScene();
 
     // Load sounds
 
@@ -51,7 +62,7 @@ int main(int argc, char* argv[]) {
     // Setup Camera
 
     // Add all systems
-    auto& sm = engine.GetSystemManager();
+    auto& sm = scene->GetSystemManager();
     sm.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::InputSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::GravitySystem<COMPONENTS>>());
@@ -62,6 +73,7 @@ int main(int argc, char* argv[]) {
     sm.AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     sm.AddSystem(std::make_unique<ECSEngine::SpawnSystem<COMPONENTS>>());
 
+    engine.AddScene(std::move(scene));
     engine.Run();
     return 0;
 }

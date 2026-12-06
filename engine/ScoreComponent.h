@@ -2,6 +2,7 @@
 
 #include <unordered_map>
 
+#include "Entity.h"
 #include "MathUtil.h"
 #include "SpriteManager.h"
 

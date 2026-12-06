@@ -1,5 +1,9 @@
 #pragma once
 
+#include "SystemComponents.h"
+
+#include "Scene.h"
+
 namespace ECSEngine {
 
 template <typename... Components>
@@ -10,7 +14,40 @@ public:
         return name;
     }
 
-    tSystemReturn Run(EngineView<Components...>* engine) override { return kContinue; }
+    //-------------------------------------------------------------------
+    /**
+     * @brief Adds each entity's velocity to its location once per simulation frame.
+     * @param engine Borrowed view; moving entities must also have LocationComponent.
+     * @return kContinue; collision flags are left for CollisionSystem to update.
+     */
+    //-------------------------------------------------------------------
+    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+
+        EntityManager<Components...>& entities = scene->GetEntityManager();
+
+        for (auto it = entities.begin(); it != entities.end(); ++it) {
+
+            if (!it->IsValid()) {
+                continue;
+            }
+
+            const EntityID id = it->GetID();
+            if (!entities.template HasComponent<MovementComponent>(id)) {
+                continue;
+            }
+
+            MovementComponent& movementComponent = entities.template GetComponent<MovementComponent>(id);
+            LocationComponent& locationComponent = entities.template GetComponent<LocationComponent>(id);
+
+            locationComponent.loc += movementComponent.velocity;
+
+            // Collision flags are now cleared by CollisionSystem instead of
+            // here. InputSystem needs last frame's flags before CollisionSystem
+            // runs, and CollisionSystem needs them to detect a fresh landing.
+        }
+
+        return kContinue;
+    }
 };
 
 }  // namespace ECSEngine

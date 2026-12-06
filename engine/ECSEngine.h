@@ -1,84 +1,127 @@
 #pragma once
 
+#include <memory>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
-#include "CameraComponent.h"
-#include "CollisionComponent.h"
-#include "EntityManager.h"
-#include "InputComponent.h"
-#include "LocationComponent.h"
-#include "MathUtil.h"
-#include "ScoreComponent.h"
-#include "SoundManager.h"
-#include "SpawnComponent.h"
-#include "SpriteComponent.h"
-#include "SpriteManager.h"
-#include "SystemManager.h"
-#include "WindowManager.h"
 #include <SFML/Graphics.hpp>
-#include <SFML/Window.hpp>
+
+#include "Scene.h"
+#include "InputComponent.h"
 
 namespace ECSEngine {
 
 template <typename... Components>
 class EngineView {
 public:
+    virtual ~EngineView() = default;
+    virtual std::shared_ptr<SceneView<Components...>> GetScene() = 0;
+    virtual std::shared_ptr<SceneView<Components...>> MakeScene() = 0;
+    virtual void AddScene(std::shared_ptr<SceneView<Components...>> scene) = 0;
+    virtual void PopScene() = 0;
     virtual SoundManager& GetSoundManager() = 0;
-    virtual SpriteManager& GetSpriteManager() = 0;
-    virtual EntityManager<Components...>& GetEntityManager() = 0;
-    virtual WindowManager& GetWindowManager() = 0;
+    // Compatibility accessors for code written before managers moved into scenes.
+    virtual SpriteManager& GetSpriteManager() {
+        auto scene = GetScene();
+        if (!scene) throw std::logic_error("No active scene has a SpriteManager");
+        return scene->GetSpriteManager();
+    }
+    virtual EntityManager<Components...>& GetEntityManager() {
+        auto scene = GetScene();
+        if (!scene) throw std::logic_error("No active scene has an EntityManager");
+        return scene->GetEntityManager();
+    }
+    virtual WindowManager& GetWindowManager() {
+        auto scene = GetScene();
+        if (!scene) throw std::logic_error("No active scene has a WindowManager");
+        return scene->GetWindowManager();
+    }
 };
 
+/** The engine owns the window and scene stack. AddScene is applied after the
+ * current frame so systems may request a transition safely while running. */
 template <typename... Components>
-class ECSEngine : public EngineView<Components...> {
+class ECSEngine final : public EngineView<Components...> {
 public:
-    ECSEngine(unsigned int width, unsigned int height, const std::string& name);
-    ~ECSEngine();
+    ECSEngine(unsigned int width, unsigned int height, const std::string& name)
+        : mWindow(std::make_shared<sf::RenderWindow>(sf::VideoMode({width, height}), name)) {}
+    ~ECSEngine() override = default;
 
-    void Run();
+    void Run() {
+        while (mWindow->isOpen()) {
+            if (!ProcessEvents()) break;
+            ApplySceneChanges();
+            if (mScenes.empty()) break;
+            mWindow->clear(sf::Color::Black);
+            if (mScenes.back()->DoOneFrame(this) == kSceneDone) mPopRequested = true;
+            ApplySceneChanges();
+            DebugDraw();
+            mWindow->display();
+        }
+    }
 
-    SoundManager& GetSoundManager() override { return mSoundManager; }
-
-    SpriteManager& GetSpriteManager() override { return mSpriteManager; }
-
-    EntityManager<Components...>& GetEntityManager() override { return mEntityManager; }
-
-    WindowManager& GetWindowManager() override { return mWindowManager; }
-
-    SystemManager<Components...>& GetSystemManager() { return mSystemManager; }
+    std::shared_ptr<SceneView<Components...>> GetScene() override {
+        return mScenes.empty() ? nullptr : mScenes.back();
+    }
+    std::shared_ptr<SceneView<Components...>> MakeScene() override {
+        return std::make_shared<ECSScene<Components...>>(mWindow);
+    }
+    // Legacy engine-level manager access forwards to the top scene, or the
+    // most recently queued scene before Run() starts.
+    SystemManager<Components...>& GetSystemManager() { return RequireScene()->GetSystemManager(); }
+    EntityManager<Components...>& GetEntityManager() override { return RequireScene()->GetEntityManager(); }
+    SpriteManager& GetSpriteManager() override { return RequireScene()->GetSpriteManager(); }
+    WindowManager& GetWindowManager() override { return RequireScene()->GetWindowManager(); }
+    void AddScene(std::shared_ptr<SceneView<Components...>> scene) override {
+        if (scene) mNewScenes.push_back(std::move(scene));
+    }
+    void PopScene() override { mPopRequested = true; }
+    SoundManager& GetSoundManager() override {
+        return mScenes.empty() ? mSoundManager : mScenes.back()->GetSoundManager();
+    }
 
 private:
-    bool ProcessEvents();
-    void DebugDraw();
+    std::shared_ptr<SceneView<Components...>> RequireScene() const {
+        if (!mScenes.empty()) return mScenes.back();
+        if (!mNewScenes.empty()) return mNewScenes.back();
+        throw std::logic_error("Create and add a scene before requesting its managers");
+    }
+    void ApplySceneChanges() {
+        if (mPopRequested && !mScenes.empty()) mScenes.pop_back();
+        mPopRequested = false;
+        for (auto& scene : mNewScenes) mScenes.push_back(std::move(scene));
+        mNewScenes.clear();
+    }
+    bool ProcessEvents() {
+        while (const std::optional event = mWindow->pollEvent()) {
+            if (event->is<sf::Event::Closed>()) mWindow->close();
+        }
+        if (mScenes.empty()) return mWindow->isOpen();
+        auto& entities = mScenes.back()->GetEntityManager();
+        for (auto& entity : entities) {
+            if (!entity.IsValid()) continue;
+            const EntityID id = entity.GetID();
+            if (!entities.template HasComponent<InputComponent>(id)) continue;
+            auto& input = entities.template GetComponent<InputComponent>(id);
+            input.lastKeydown = input.keydown;
+            for (std::size_t key = 0; key < sf::Keyboard::ScancodeCount; ++key) {
+                input.keydown[key] = sf::Keyboard::isKeyPressed(static_cast<sf::Keyboard::Scancode>(key));
+            }
+        }
+        return mWindow->isOpen();
+    }
+    void DebugDraw() {}
 
-    EntityManager<Components...> mEntityManager;
-    SystemManager<Components...> mSystemManager;
-    SpriteManager mSpriteManager;
+    std::shared_ptr<sf::RenderWindow> mWindow;
     SoundManager mSoundManager;
-    WindowManager mWindowManager;
-
-    // For debugging - pause and step the engine
-    bool running, step;
-    int debug;
+    std::vector<std::shared_ptr<SceneView<Components...>>> mScenes;
+    std::vector<std::shared_ptr<SceneView<Components...>>> mNewScenes;
+    bool mPopRequested = false;
+    // Retained starter fields for the engine's pause/step debug controls.
+    bool running = true;
+    bool step = false;
+    int debug = 0;
 };
 
-template <typename... Components>
-ECSEngine<Components...>::ECSEngine(unsigned int width, unsigned int height,
-                                    const std::string& name)
-    : mWindowManager(width, height, name) {}
-
-template <typename... Components>
-ECSEngine<Components...>::~ECSEngine() {}
-
-template <typename... Components>
-void ECSEngine<Components...>::Run() {}
-
-template <typename... Components>
-bool ECSEngine<Components...>::ProcessEvents() {
-    return true;
-}
-
-template <typename... Components>
-void ECSEngine<Components...>::DebugDraw() {}
-
-}  // namespace ECSEngine
+} // namespace ECSEngine

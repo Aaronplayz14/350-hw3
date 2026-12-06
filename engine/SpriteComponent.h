@@ -1,23 +1,27 @@
 #pragma once
 
-#include <bitset>
-#include <unordered_map>
+#include <string>
+#include <vector>
 
 #include "MathUtil.h"
 #include "SpriteManager.h"
-#include <SFML/Graphics/Sprite.hpp>
-#include <SFML/Graphics/Texture.hpp>
 
 namespace ECSEngine {
 
-// The sprite rectangle is relative to the entity location in the world
-// This is only defined if an entity also has a LocationComponent.
-class SpriteComponent {
-public:
-    SpriteID textureID;
-    Rect bounds;
-    bool worldSpace;  // If false, this sprite is drawn in screen space instead of world space
-private:
+/** Sprite bounds are entity-relative. A parallaxFactor of 1 follows the world
+ * camera normally; 0 pins the sprite to the camera. Animation IDs refer to
+ * frames registered in the same scene's SpriteManager. */
+struct SpriteComponent {
+    SpriteID textureID = 0;
+    Rect bounds{};
+    bool worldSpace = true;
+    int layer = 0;
+    std::string shaderName;
+    float parallaxFactor = 1.0f;
+    std::vector<SpriteID> animationFrames;
+    unsigned int framesPerAnimationFrame = 8;
+    unsigned int animationTicks = 0;
+    std::size_t animationFrameIndex = 0;
 };
 
-}  // namespace ECSEngine
+} // namespace ECSEngine
