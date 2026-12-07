@@ -303,12 +303,12 @@ public:
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         auto window = scene->GetWindowManager().GetWindow();
         if (!window) return ECSEngine::kContinue;
-        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up);
-        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down);
-        const bool left = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left);
-        const bool right = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
-        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Enter) ||
-                           sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space);
+        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Up);
+        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Down);
+        const bool left = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Left);
+        const bool right = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Right);
+        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Enter) ||
+                           sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Space);
         if (up && !mWasUp) mSelected = (mSelected + 5) % 10;
         if (down && !mWasDown) mSelected = (mSelected + 5) % 10;
         if (left && !mWasLeft) mSelected = (mSelected + 9) % 10;
@@ -334,7 +334,7 @@ public:
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         const float time = mClock.getElapsedTime().asSeconds();
         mBallRotation = time * 0.65f;
-        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape);
+        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Escape);
         if (escape && !mWasEscape) engine->AddScene(MakePauseScene(engine, mBallRotation));
         mWasEscape = escape;
         auto window = scene->GetWindowManager().GetWindow();
@@ -357,11 +357,11 @@ public:
         return name;
     }
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
-        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up);
-        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down);
-        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Enter) ||
-                           sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space);
-        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape);
+        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Up);
+        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Down);
+        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Enter) ||
+                           sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Space);
+        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Scancode::Escape);
         if (up && !mWasUp) mSelected = (mSelected + 2) % 3;
         if (down && !mWasDown) mSelected = (mSelected + 1) % 3;
 
