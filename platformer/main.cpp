@@ -30,6 +30,7 @@ int main(int argc, char* argv[]) {
     Engine engine(1024, 768, "Gravity Shift");
     auto menu = engine.MakeScene();
     RollingGame::DrawSkyBackdrop(menu);
+    RollingGame::AddInputEntity(menu);
     menu->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     menu->GetSystemManager().AddSystem(std::make_unique<RollingGame::MainMenuSystem>());
     engine.AddScene(std::move(menu));
