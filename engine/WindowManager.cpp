@@ -54,6 +54,12 @@ Point2D WindowManager::WorldToWindow(const Point2D& pt) const {
                    (pt.y - mWorldCenter.y) / mWorldUnitsPerPixel + mWindow->getSize().y / 2.f);
 }
 
+Point2D WindowManager::WorldToWindow(const Point2D& pt, float kx, float ky) const {
+    return Point2D((pt.x - kx * mWorldCenter.x) / mWorldUnitsPerPixel + mWindow->getSize().x / 2.f,
+                   (pt.y - ky * mWorldCenter.y) / mWorldUnitsPerPixel + mWindow->getSize().y / 2.f);
+}
+
+
 void WindowManager::SetCamera(const Point2D& worldPt, const Point2D& screenPt) {
     SetWorldCenter(Point2D(worldPt.x - (screenPt.x - mWindow->getSize().x / 2.f) * mWorldUnitsPerPixel,
                            worldPt.y - (screenPt.y - mWindow->getSize().y / 2.f) * mWorldUnitsPerPixel));

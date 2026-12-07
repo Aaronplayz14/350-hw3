@@ -54,6 +54,8 @@ public:
     Rect WorldToWindow(const Rect& rect) const;
     /// @brief Converts a world point using the current center, scale, and window size.
     Point2D WorldToWindow(const Point2D& pt) const;
+
+    Point2D WorldToWindow(const Point2D& pt, float kx, float ky) const;
     /// @brief Converts a pixel point back into world coordinates.
     Point2D WindowToWorld(const Point2D& pt) const;
 
