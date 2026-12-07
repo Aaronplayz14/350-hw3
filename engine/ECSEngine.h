@@ -54,7 +54,7 @@ public:
             ApplySceneChanges();
             if (mScenes.empty()) break;
             mWindow->clear(sf::Color::Black);
-            if (mScenes.back()->DoOneFrame(this) == kSceneDone) mPopRequested = true;
+            if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
             ApplySceneChanges();
             DebugDraw();
             mWindow->display();
@@ -76,7 +76,7 @@ public:
     void AddScene(std::shared_ptr<SceneView<Components...>> scene) override {
         if (scene) mNewScenes.push_back(std::move(scene));
     }
-    void PopScene() override { mPopRequested = true; }
+    void PopScene() override { ++mPendingPops; }
     SoundManager& GetSoundManager() override {
         return mScenes.empty() ? mSoundManager : mScenes.back()->GetSoundManager();
     }
@@ -88,8 +88,11 @@ private:
         throw std::logic_error("Create and add a scene before requesting its managers");
     }
     void ApplySceneChanges() {
-        if (mPopRequested && !mScenes.empty()) mScenes.pop_back();
-        mPopRequested = false;
+        while (mPendingPops > 0 && !mScenes.empty()) {
+            mScenes.pop_back();
+            --mPendingPops;
+        }
+        mPendingPops = 0;
         for (auto& scene : mNewScenes) mScenes.push_back(std::move(scene));
         mNewScenes.clear();
     }
@@ -117,7 +120,7 @@ private:
     SoundManager mSoundManager;
     std::vector<std::shared_ptr<SceneView<Components...>>> mScenes;
     std::vector<std::shared_ptr<SceneView<Components...>>> mNewScenes;
-    bool mPopRequested = false;
+    std::size_t mPendingPops = 0;
     // Retained starter fields for the engine's pause/step debug controls.
     bool running = true;
     bool step = false;

@@ -31,7 +31,7 @@ public:
     [[nodiscard]] std::size_t GetSpriteCount() const { return mRects.size(); }
 
 private:
-    static constexpr unsigned int kAtlasSize = 4096;
+    static constexpr unsigned int kAtlasSize = 2048;
     unsigned int mRowMinY = 0;
     unsigned int mRowMaxY = 0;
     unsigned int mColMinX = 0;
