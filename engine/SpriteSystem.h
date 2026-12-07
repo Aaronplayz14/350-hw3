@@ -10,6 +10,7 @@
 #include "SpriteComponent.h"
 #include <SFML/Graphics/RenderStates.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
+#include <SFML/System/Clock.hpp>
 
 namespace ECSEngine {
 
@@ -56,7 +57,9 @@ public:
             if (batch.getVertexCount() == 0) return;
             sf::RenderStates states;
             states.texture = &sprites.GetTexture();
-            states.shader = activeShader.empty() ? nullptr : scene->GetShaderManager().GetShader(activeShader);
+            sf::Shader* shader = activeShader.empty() ? nullptr : scene->GetShaderManager().GetShader(activeShader);
+            if (shader) shader->setUniform("time", mClock.getElapsedTime().asSeconds());
+            states.shader = shader;
             window->draw(batch, states);
             batch.clear();
         };
@@ -120,6 +123,7 @@ public:
 private:
     Point2D mInitialCamera{};
     bool mCameraInitialized = false;
+    sf::Clock mClock;
 };
 
 } // namespace ECSEngine

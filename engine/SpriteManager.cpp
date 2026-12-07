@@ -37,7 +37,7 @@ SpriteID SpriteManager::RegisterTexture(const std::string& texturePath, const Re
         throw std::out_of_range("SpriteManager source rectangle is outside texture: " + texturePath);
 
     if (width > static_cast<int>(kAtlasSize) || height > static_cast<int>(kAtlasSize))
-        throw std::length_error("Sprite is larger than the 4096x4096 atlas");
+        throw std::length_error("Sprite is larger than the 2048x2048 atlas");
     if (mColMinX + static_cast<unsigned int>(width) > kAtlasSize) {
         mColMinX = 0;
         mRowMinY = mRowMaxY;
