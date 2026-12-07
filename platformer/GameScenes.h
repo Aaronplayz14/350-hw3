@@ -13,6 +13,7 @@
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "GravitySystem.h"
+#include "InputComponent.h"
 #include "InputSystem.h"
 #include "MovementSystem.h"
 #include "PixelFont.h"
@@ -50,6 +51,25 @@ inline float UiScale(const sf::RenderWindow& window) {
     const auto size = window.getSize();
     return std::min(static_cast<float>(size.x) / 1024.0f,
                     static_cast<float>(size.y) / 768.0f);
+}
+
+/// Adds the input component the engine updates every frame. HW2 used the same
+/// component for keyboard state, so menu scenes follow that path as well.
+inline void AddInputEntity(const std::shared_ptr<GameSceneView>& scene) {
+    auto& entities = scene->GetEntityManager();
+    const auto id = entities.CreateEntity("Input");
+    entities.AddComponent(id, ECSEngine::InputComponent(id));
+}
+
+inline ECSEngine::InputComponent* FindInput(GameSceneView* scene) {
+    auto& entities = scene->GetEntityManager();
+    for (auto it = entities.begin(); it != entities.end(); ++it) {
+        if (!it->IsValid()) continue;
+        const auto id = it->GetID();
+        if (entities.HasComponent<ECSEngine::InputComponent>(id))
+            return &entities.GetComponent<ECSEngine::InputComponent>(id);
+    }
+    return nullptr;
 }
 
 inline void FillRect(sf::RenderWindow& window, sf::FloatRect rectangle, sf::Color color,
@@ -303,26 +323,29 @@ public:
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         auto window = scene->GetWindowManager().GetWindow();
         if (!window) return ECSEngine::kContinue;
-        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up);
-        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down);
-        const bool left = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left);
-        const bool right = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
-        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Enter) ||
-                           sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space);
-        if (up && !mWasUp) mSelected = (mSelected + 5) % 10;
-        if (down && !mWasDown) mSelected = (mSelected + 5) % 10;
-        if (left && !mWasLeft) mSelected = (mSelected + 9) % 10;
-        if (right && !mWasRight) mSelected = (mSelected + 1) % 10;
-        if (enter && !mWasEnter && mSelected == 0) engine->AddScene(MakeLevelScene(engine));
-        mWasUp = up; mWasDown = down; mWasLeft = left; mWasRight = right; mWasEnter = enter;
+        if (auto* input = FindInput(scene)) {
+            const bool up = input->keydown[ECSEngine::Key::Up];
+            const bool down = input->keydown[ECSEngine::Key::Down];
+            const bool left = input->keydown[ECSEngine::Key::Left];
+            const bool right = input->keydown[ECSEngine::Key::Right];
+            const bool enter = input->keydown[ECSEngine::Key::Enter] ||
+                               input->keydown[ECSEngine::Key::NumpadEnter] ||
+                               input->keydown[ECSEngine::Key::Space];
+            const bool enterBefore = input->lastKeydown[ECSEngine::Key::Enter] ||
+                                     input->lastKeydown[ECSEngine::Key::NumpadEnter] ||
+                                     input->lastKeydown[ECSEngine::Key::Space];
+            if (up && !input->lastKeydown[ECSEngine::Key::Up]) mSelected = (mSelected + 5) % 10;
+            if (down && !input->lastKeydown[ECSEngine::Key::Down]) mSelected = (mSelected + 5) % 10;
+            if (left && !input->lastKeydown[ECSEngine::Key::Left]) mSelected = (mSelected + 9) % 10;
+            if (right && !input->lastKeydown[ECSEngine::Key::Right]) mSelected = (mSelected + 1) % 10;
+            if (enter && !enterBefore && mSelected == 0) engine->AddScene(MakeLevelScene(engine));
+        }
         DrawCourseSelect(*window, mSelected);
         return ECSEngine::kContinue;
     }
 
 private:
     int mSelected = 0;
-    bool mWasUp = false, mWasDown = false, mWasLeft = false, mWasRight = false;
-    bool mWasEnter = false;
 };
 
 class LevelPlaceholderSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
@@ -334,9 +357,11 @@ public:
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         const float time = mClock.getElapsedTime().asSeconds();
         mBallRotation = time * 0.65f;
-        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape);
-        if (escape && !mWasEscape) engine->AddScene(MakePauseScene(engine, mBallRotation));
-        mWasEscape = escape;
+        if (auto* input = FindInput(scene)) {
+            const bool escape = input->keydown[ECSEngine::Key::Escape] &&
+                                !input->lastKeydown[ECSEngine::Key::Escape];
+            if (escape) engine->AddScene(MakePauseScene(engine, mBallRotation));
+        }
         auto window = scene->GetWindowManager().GetWindow();
         if (window) DrawLevelMock(*window, scene->GetShaderManager(), mBallRotation, time);
         return ECSEngine::kContinue;
@@ -345,7 +370,6 @@ public:
 private:
     sf::Clock mClock;
     float mBallRotation = 0.0f;
-    bool mWasEscape = false;
 };
 
 class PauseMenuSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
@@ -357,29 +381,34 @@ public:
         return name;
     }
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
-        const bool up = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up);
-        const bool down = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down);
-        const bool enter = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Enter) ||
-                           sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space);
-        const bool escape = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape);
-        if (up && !mWasUp) mSelected = (mSelected + 2) % 3;
-        if (down && !mWasDown) mSelected = (mSelected + 1) % 3;
+        if (auto* input = FindInput(scene)) {
+            const bool up = input->keydown[ECSEngine::Key::Up];
+            const bool down = input->keydown[ECSEngine::Key::Down];
+            const bool enter = input->keydown[ECSEngine::Key::Enter] ||
+                               input->keydown[ECSEngine::Key::NumpadEnter] ||
+                               input->keydown[ECSEngine::Key::Space];
+            const bool enterBefore = input->lastKeydown[ECSEngine::Key::Enter] ||
+                                     input->lastKeydown[ECSEngine::Key::NumpadEnter] ||
+                                     input->lastKeydown[ECSEngine::Key::Space];
+            const bool escape = input->keydown[ECSEngine::Key::Escape];
+            if (up && !input->lastKeydown[ECSEngine::Key::Up]) mSelected = (mSelected + 2) % 3;
+            if (down && !input->lastKeydown[ECSEngine::Key::Down]) mSelected = (mSelected + 1) % 3;
 
-        if (escape && !mWasEscape) {
-            engine->PopScene();
-        } else if (enter && !mWasEnter) {
-            if (mSelected == 0) {
+            if (escape && !input->lastKeydown[ECSEngine::Key::Escape]) {
                 engine->PopScene();
-            } else if (mSelected == 1) {
-                engine->PopScene();
-                engine->PopScene();
-                engine->AddScene(MakeLevelScene(engine));
-            } else {
-                engine->PopScene();
-                engine->PopScene();
+            } else if (enter && !enterBefore) {
+                if (mSelected == 0) {
+                    engine->PopScene();
+                } else if (mSelected == 1) {
+                    engine->PopScene();
+                    engine->PopScene();
+                    engine->AddScene(MakeLevelScene(engine));
+                } else {
+                    engine->PopScene();
+                    engine->PopScene();
+                }
             }
         }
-        mWasUp = up; mWasDown = down; mWasEnter = enter; mWasEscape = escape;
         auto window = scene->GetWindowManager().GetWindow();
         if (window) {
             DrawLevelMock(*window, scene->GetShaderManager(), mBallRotation,
@@ -393,7 +422,6 @@ private:
     sf::Clock mClock;
     float mBallRotation;
     int mSelected = 0;
-    bool mWasUp = false, mWasDown = false, mWasEnter = false, mWasEscape = false;
 };
 
 inline void AddBallAvatarPreview(const std::shared_ptr<GameSceneView>& scene) {
@@ -424,9 +452,9 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine) {
     auto scene = engine->MakeScene();
     DrawSkyBackdrop(scene);
     RegisterCourseShaders(scene);
+    AddInputEntity(scene);
     auto& systems = scene->GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<ROLLING_GAME_COMPONENTS>>());
-    systems.AddSystem(std::make_unique<ECSEngine::InputSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::GravitySystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::MovementSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::CollisionSystem<ROLLING_GAME_COMPONENTS>>());
@@ -441,6 +469,7 @@ inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, flo
     auto scene = engine->MakeScene();
     DrawSkyBackdrop(scene);
     RegisterCourseShaders(scene);
+    AddInputEntity(scene);
     scene->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
     scene->GetSystemManager().AddSystem(std::make_unique<PauseMenuSystem>(ballRotation));
     AddBallAvatarPreview(scene);

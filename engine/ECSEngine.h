@@ -45,7 +45,11 @@ template <typename... Components>
 class ECSEngine final : public EngineView<Components...> {
 public:
     ECSEngine(unsigned int width, unsigned int height, const std::string& name)
-        : mWindow(std::make_shared<sf::RenderWindow>(sf::VideoMode({width, height}), name)) {}
+        : mWindow(std::make_shared<sf::RenderWindow>(sf::VideoMode({width, height}), name)) {
+        // A held key should not keep re-firing KeyPressed events; systems read
+        // the persistent keydown bitset instead.
+        mWindow->setKeyRepeatEnabled(false);
+    }
     ~ECSEngine() override = default;
 
     void Run() {
@@ -97,22 +101,48 @@ private:
         mNewScenes.clear();
     }
     bool ProcessEvents() {
-        while (const std::optional event = mWindow->pollEvent()) {
-            if (event->is<sf::Event::Closed>()) mWindow->close();
+        // Remember this frame's starting key state before applying new events,
+        // so systems can detect a fresh press with keydown && !lastKeydown.
+        if (!mScenes.empty()) {
+            auto& entities = mScenes.back()->GetEntityManager();
+            for (auto& entity : entities) {
+                if (!entity.IsValid()) continue;
+                const EntityID id = entity.GetID();
+                if (!entities.template HasComponent<InputComponent>(id)) continue;
+                auto& input = entities.template GetComponent<InputComponent>(id);
+                input.lastKeydown = input.keydown;
+            }
         }
-        if (mScenes.empty()) return mWindow->isOpen();
+        while (const std::optional event = mWindow->pollEvent()) {
+            if (event->is<sf::Event::Closed>()) {
+                mWindow->close();
+                return false;
+            }
+            // Derive input from events rather than polling isKeyPressed; the
+            // event-based path is what HW2 used and is reliable on macOS.
+            if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+                SetKeyState(keyPressed->scancode, true);
+            } else if (const auto* keyReleased = event->getIf<sf::Event::KeyReleased>()) {
+                SetKeyState(keyReleased->scancode, false);
+            }
+        }
+        return mWindow->isOpen();
+    }
+    void SetKeyState(sf::Keyboard::Scancode scancode, bool down) {
+        const int code = static_cast<int>(scancode);
+        if (code < 0 || code >= static_cast<int>(sf::Keyboard::ScancodeCount)) return;
+        if (mScenes.empty()) return;
         auto& entities = mScenes.back()->GetEntityManager();
         for (auto& entity : entities) {
             if (!entity.IsValid()) continue;
             const EntityID id = entity.GetID();
             if (!entities.template HasComponent<InputComponent>(id)) continue;
             auto& input = entities.template GetComponent<InputComponent>(id);
-            input.lastKeydown = input.keydown;
-            for (std::size_t key = 0; key < sf::Keyboard::ScancodeCount; ++key) {
-                input.keydown[key] = sf::Keyboard::isKeyPressed(static_cast<sf::Keyboard::Scancode>(key));
-            }
+            if (down)
+                input.keydown.set(static_cast<std::size_t>(code));
+            else
+                input.keydown.reset(static_cast<std::size_t>(code));
         }
-        return mWindow->isOpen();
     }
     void DebugDraw() {}
 
