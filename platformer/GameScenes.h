@@ -241,7 +241,7 @@ inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool
         auto collision = MakeMapCollision(tile.symbol, definition.collision,
                                           course.tileSize.x, course.tileSize.y);
         collision.previousCollisionBox = collision.collisionBox + tile.position;
-        if (collision.doesDamage) {
+        if (collision.doesDamage || collision.shape != CollisionShape::Rectangle) {
             entities.AddComponent(id, collision);
             continue;
         }

@@ -71,9 +71,12 @@ inline CourseMap LoadCourseMap(const std::string& path) {
             !(entry >> tile.texture >> tile.source.topLeft.x >> tile.source.topLeft.y
                     >> tile.source.width >> tile.source.height
                     >> tile.collision.topLeft.x >> tile.collision.topLeft.y
-                    >> tile.collision.width >> tile.collision.height) ||
-            !course.dictionary.emplace(label.front(), std::move(tile)).second)
+                    >> tile.collision.width >> tile.collision.height))
             throw std::runtime_error("Invalid course dictionary entry in: " + path + " (" + line + ")");
+        // Older course dictionaries use this spelling for the shared atlas.
+        if (tile.texture == "atlus.png") tile.texture = "atlas.png";
+        if (!course.dictionary.emplace(label.front(), std::move(tile)).second)
+            throw std::runtime_error("Duplicate course dictionary entry in: " + path + " (" + line + ")");
     }
     if (rows == 0) throw std::runtime_error("Missing course map header in: " + path);
     course.origin = origin;
