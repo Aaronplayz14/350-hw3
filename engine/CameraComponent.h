@@ -14,7 +14,7 @@ struct CameraComponent {
 
     // How many world units one screen pixel represents. The platformer uses
     // 1.0 so world coordinates and pixels line up directly.
-    float worldUnitsPerPixel;
+    float worldUnitsPerPixel = 1.0f;
 
     // Screen-space 10%-90% band. Crossing it causes immediate tracking.
     Rect hardExclusion;
@@ -23,7 +23,18 @@ struct CameraComponent {
     Rect softExclusion;
 
     // Fraction of soft-band distance covered per frame (0.1 in game setup).
-    float speed;
+    float speed = 1.0f;
+
+    // When enabled, keep the followed entity's collision-box center centered
+    // in the view. The legacy hard/soft horizontal bands remain available.
+    bool followTargetCenter = false;
+
+    // Keep the view inside the level. Useful for maps that are only slightly
+    // larger than the window, where a free-following camera would show past
+    // the map edge (and leave holes in the parallax backdrop).
+    bool clampToBounds = false;
+    Point2D minPosition{};
+    Point2D maxPosition{};
 };
 
 }  // namespace ECSEngine
