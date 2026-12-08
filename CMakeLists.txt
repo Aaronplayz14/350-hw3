@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_01.map"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/course_01.map" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_02.map"
+               "${CMAKE_CURRENT_BINARY_DIR}/assets/course_02.map" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/sprite_catalog.json"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/sprite_catalog.json" COPYONLY)
 

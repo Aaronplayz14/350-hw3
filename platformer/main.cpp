@@ -32,7 +32,7 @@ int main(int argc, char* argv[]) {
     Engine engine(1024, 768, "Gravity Shift");
     if (startInLevel) {
         // Skip the menu and load course_01.map directly, for map inspection.
-        engine.AddScene(RollingGame::MakeLevelScene(&engine));
+        engine.AddScene(RollingGame::MakeLevelScene(&engine, 0));
         engine.Run();
         return 0;
     }
