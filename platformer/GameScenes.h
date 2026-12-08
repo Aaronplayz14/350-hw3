@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <utility>
@@ -63,14 +64,20 @@ inline std::string CourseNumber(int courseIndex) {
 }
 
 extern std::string gResourcePath;
+extern std::string gExecutablePath;
 
 inline std::string AssetPath(const std::string& file) {
-    const std::array<std::string, 5> candidates = {
+    const std::filesystem::path executable(gExecutablePath);
+    const std::array<std::string, 9> candidates = {
         (std::filesystem::path(gResourcePath) / file).string(),
+        (executable.parent_path() / "assets" / file).string(),
+        (executable.parent_path() / ".." / "assets" / file).string(),
+        (executable.parent_path() / ".." / ".." / "assets" / file).string(),
         (std::filesystem::path("assets") / file).string(),
         (std::filesystem::path("../assets") / file).string(),
         (std::filesystem::path("350-hw3/assets") / file).string(),
-        (std::filesystem::path("build/assets") / file).string()
+        (std::filesystem::path("build/assets") / file).string(),
+        (std::filesystem::path("../350-hw3/assets") / file).string()
     };
     for (const std::string& candidate : candidates)
         if (std::filesystem::exists(candidate)) return candidate;
@@ -233,9 +240,21 @@ struct CourseGoal {
 
 inline CourseGoal RegisterCourseGoal(GameSceneView& scene, const CourseMap& course) {
     const auto& flag = course.dictionary.at('F');
+    const auto flagSprite = scene.GetSpriteManager().RegisterTexture(
+        AssetPath(flag.texture), flag.source);
+    const auto flagEntity = scene.GetEntityManager().CreateEntity("CourseGoalFlag");
+    scene.GetEntityManager().AddComponent(flagEntity,
+        ECSEngine::LocationComponent{course.goalMarker});
+    ECSEngine::SpriteComponent sprite;
+    sprite.textureID = flagSprite;
+    sprite.bounds = ECSEngine::Rect(0.0f, 0.0f, course.tileSize.x, course.tileSize.y);
+    // Terrain is layer 3. The flag follows the terrain and precedes the avatar,
+    // which is also layer 3 but is created after the flag entity.
+    sprite.layer = 3;
+    scene.GetEntityManager().AddComponent(flagEntity, std::move(sprite));
     return {course.goalMarker + course.tileSize * 0.5f,
             flag.collision + course.goalMarker,
-            scene.GetSpriteManager().RegisterTexture(AssetPath(flag.texture), flag.source)};
+            flagSprite};
 }
 
 inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool addCollisions) {
@@ -296,75 +315,69 @@ inline void DrawSkyBackdrop(const std::shared_ptr<GameSceneView>& scene,
     using namespace ECSEngine;
     auto& entities = scene->GetEntityManager();
     auto window = scene->GetWindowManager().GetWindow();
-    const float worldScale = scene->GetWindowManager().GetWorldScale();
     scene->GetWindowManager().SetWorldCenter(cameraPosition);
 
-    constexpr float tileWidth = 1024.0f / 3.0f;
+    constexpr float segmentWidth = 768.0f;
     constexpr float tileHeight = 256.0f;
+    constexpr float backgroundParallax = 0.25f;
+    const float worldScale = scene->GetWindowManager().GetWorldScale();
     const Point2D viewSize(static_cast<float>(window->getSize().x) * worldScale,
                            static_cast<float>(window->getSize().y) * worldScale);
     const Point2D halfView = viewSize * 0.5f;
-    const Point2D initialViewTopLeft = cameraPosition - halfView;
     const Point2D mapBottomRight = worldOrigin + worldSize;
 
-    // Cover every view the camera can reach. The map itself covers clamped
-    // cameras; unclamped cameras (zoomed-out courses) can see half a view past
-    // the map on any side.
-    const Point2D backdropTopLeft(
-        std::min({worldOrigin.x, initialViewTopLeft.x, cameraMin.x - halfView.x}) - tileWidth,
-        std::min({worldOrigin.y, initialViewTopLeft.y, cameraMin.y - halfView.y}));
-    const Point2D backdropBottomRight(
-        std::max({mapBottomRight.x, initialViewTopLeft.x + viewSize.x,
-                  cameraMax.x + halfView.x}) + tileWidth,
-        std::max({mapBottomRight.y, initialViewTopLeft.y + viewSize.y,
-                  cameraMax.y + halfView.y}) + tileHeight);
+    // All background bands share one parallax rate. Compute their coverage
+    // from the part of the camera range that remains visible at that rate.
+    const Point2D backgroundCameraMin = cameraPosition +
+        (cameraMin - cameraPosition) * backgroundParallax;
+    const Point2D backgroundCameraMax = cameraPosition +
+        (cameraMax - cameraPosition) * backgroundParallax;
+    const float left = std::floor(std::min(worldOrigin.x,
+        backgroundCameraMin.x - halfView.x) / segmentWidth) * segmentWidth - segmentWidth;
+    const float right = std::ceil(std::max(mapBottomRight.x,
+        backgroundCameraMax.x + halfView.x) / segmentWidth) * segmentWidth + segmentWidth;
+    const std::size_t columns = std::max<std::size_t>(1, static_cast<std::size_t>(
+        std::ceil((right - left) / segmentWidth)));
+    const float skyY = std::floor(worldOrigin.y / tileHeight) * tileHeight;
+    const float skyEndY = skyY + tileHeight;
+    const float groundStartY = std::ceil(mapBottomRight.y / tileHeight) * tileHeight;
+    const float hillsHeight = std::max(tileHeight, groundStartY - skyEndY);
+    const float neededBottom = std::max(mapBottomRight.y,
+        backgroundCameraMax.y + halfView.y);
+    const float groundHeight = std::max(tileHeight,
+        std::ceil(std::max(0.0f, neededBottom - groundStartY) / tileHeight) * tileHeight);
 
-    const std::size_t columns = std::max<std::size_t>(
-        1, static_cast<std::size_t>(std::ceil(
-            (backdropBottomRight.x - backdropTopLeft.x) / tileWidth)));
-
-    // Keep the original three-band look (sky, one row of hills, ground fill),
-    // but anchor it to the bottom of the map. Repeating the hill texture would
-    // repeat its white sky strip and stripe the background.
-    const float groundStartY = mapBottomRight.y - tileHeight;
-    const float hillsY = groundStartY - tileHeight;
-    const float skyY = hillsY - tileHeight;
-    const float left = backdropTopLeft.x;
+    // Keep one sky band, one enlarged hills band, and a green fill below the
+    // level. Wide segments reduce visible repetition without changing the art.
     for (std::size_t column = 0; column < columns; ++column) {
-        const float x = left + static_cast<float>(column) * tileWidth;
+        const float x = left + static_cast<float>(column) * segmentWidth;
 
         const EntityID sky = entities.CreateEntity("ParallaxBackground");
         entities.AddComponent(sky, LocationComponent{Point2D(x, skyY)});
         SpriteComponent skySprite;
         skySprite.textureID = atlas.Get("background.sky_clouds");
-        skySprite.bounds = Rect(0.0f, 0.0f, tileWidth, tileHeight);
+        skySprite.bounds = Rect(0.0f, 0.0f, segmentWidth, tileHeight);
         skySprite.layer = 0;
-        skySprite.parallaxFactor = 0.0f;
+        skySprite.parallaxFactor = backgroundParallax;
         entities.AddComponent(sky, std::move(skySprite));
 
         const EntityID hills = entities.CreateEntity("ParallaxBackground");
-        entities.AddComponent(hills, LocationComponent{Point2D(x, hillsY)});
+        entities.AddComponent(hills, LocationComponent{Point2D(x, skyEndY)});
         SpriteComponent hillsSprite;
         hillsSprite.textureID = column % 2 == 0 ? atlas.Get("background.grass_hills")
                                                 : atlas.Get("background.grass_hills_trees");
-        hillsSprite.bounds = Rect(0.0f, 0.0f, tileWidth, tileHeight);
+        hillsSprite.bounds = Rect(0.0f, 0.0f, segmentWidth, hillsHeight);
         hillsSprite.layer = 1;
-        hillsSprite.parallaxFactor = 0.25f;
+        hillsSprite.parallaxFactor = backgroundParallax;
         entities.AddComponent(hills, std::move(hillsSprite));
-    }
 
-    // The ground fill is a single solid-colour tile; stretching one sprite over
-    // the whole lower area avoids hundreds of rows and any seams below it.
-    const float groundHeight = std::max(0.0f, backdropBottomRight.y - groundStartY);
-    if (groundHeight > 0.0f) {
         const EntityID ground = entities.CreateEntity("ParallaxBackground");
-        entities.AddComponent(ground, LocationComponent{Point2D(left, groundStartY)});
+        entities.AddComponent(ground, LocationComponent{Point2D(x, groundStartY)});
         SpriteComponent groundSprite;
         groundSprite.textureID = atlas.Get("background.green_fill");
-        groundSprite.bounds = Rect(0.0f, 0.0f,
-                                   backdropBottomRight.x - left, groundHeight);
+        groundSprite.bounds = Rect(0.0f, 0.0f, segmentWidth, groundHeight);
         groundSprite.layer = 2;
-        groundSprite.parallaxFactor = 1.0f;
+        groundSprite.parallaxFactor = backgroundParallax;
         entities.AddComponent(ground, std::move(groundSprite));
     }
 }
@@ -375,7 +388,8 @@ inline void DrawSkyBackdrop(const std::shared_ptr<GameSceneView>& scene,
     const auto window = scene->GetWindowManager().GetWindow();
     const float scale = scene->GetWindowManager().GetWorldScale();
     const ECSEngine::Point2D worldOrigin(-512.0f, -256.0f);
-    const ECSEngine::Point2D worldSize(1024.0f, 768.0f);
+    // Keep the menu's sky, hills, and ground bands within its one-screen view.
+    const ECSEngine::Point2D worldSize(1024.0f, 512.0f);
     const ECSEngine::Point2D cameraPosition = worldOrigin + ECSEngine::Point2D(
         static_cast<float>(window->getSize().x) * 0.5f * scale,
         static_cast<float>(window->getSize().y) * 0.5f * scale);
@@ -443,9 +457,15 @@ inline void RegisterSoundIfAvailable(ECSEngine::SoundManager& sounds,
     std::error_code error;
     if (!std::filesystem::exists(path, error) || error ||
         std::filesystem::file_size(path, error) == 0 || error) {
+        std::cerr << "Audio asset unavailable for '" << name << "': " << asset << '\n';
         return;
     }
-    sounds.RegisterSound(path, name);
+    try {
+        sounds.RegisterSound(path, name);
+    } catch (const std::exception& exception) {
+        std::cerr << "Could not load audio asset for '" << name << "' from "
+                  << path << ": " << exception.what() << '\n';
+    }
 }
 
 inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) {
@@ -453,7 +473,13 @@ inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) 
     RegisterSoundIfAvailable(sounds, "midspeed.mp3", "midspeed");
     RegisterSoundIfAvailable(sounds, "fastspeed.mp3", "fastspeed");
     RegisterSoundIfAvailable(sounds, "levelfinish.mp3", "levelfinish");
+    RegisterSoundIfAvailable(sounds, "sfx_jump.ogg", "jump");
+    RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "jump-high");
     RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "ricochet");
+    RegisterSoundIfAvailable(sounds, "error_008.ogg", "error");
+    RegisterSoundIfAvailable(sounds, "footstep_grass_003.ogg", "footstep-grass");
+    RegisterSoundIfAvailable(sounds, "footstep_snow_001.ogg", "footstep-snow");
+    RegisterSoundIfAvailable(sounds, "sfx_gem.ogg", "gem");
     if (sounds.HasSound("ricochet")) sounds.SetVolume("ricochet", 55.0f);
 }
 
@@ -520,14 +546,6 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int course
     } else {
         window.draw(glow);
     }
-    const auto& flagRect = sprites.GetTextureRect(goal.sprite);
-    sf::Sprite goalFlag(sprites.GetTexture(), flagRect);
-    goalFlag.setPosition({goalX - camera.WorldToWindow(25.0f),
-                          goalY - camera.WorldToWindow(32.0f)});
-    const float flagSize = camera.WorldToWindow(50.0f);
-    goalFlag.setScale({flagSize / static_cast<float>(flagRect.size.x),
-                       flagSize / static_cast<float>(flagRect.size.y)});
-    window.draw(goalFlag);
     DrawPixelText(window, "GOAL", goalX, goalY - camera.WorldToWindow(57.0f),
                   2.5f * scale, {255, 246, 183});
 
