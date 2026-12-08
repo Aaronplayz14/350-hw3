@@ -1,4 +1,5 @@
 #include <iostream>
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -7,6 +8,7 @@
 
 namespace RollingGame {
 std::string gResourcePath = "../assets/";
+std::string gExecutablePath;
 }
 
 #define COMPONENTS                                                                             \
@@ -18,6 +20,9 @@ std::string gResourcePath = "../assets/";
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
 int main(int argc, char* argv[]) {
+    std::error_code pathError;
+    const auto executablePath = std::filesystem::weakly_canonical(argv[0], pathError);
+    if (!pathError) RollingGame::gExecutablePath = executablePath.string();
     bool startInLevel = false;
     for (int i = 1; i < argc; ++i) {
         if (argv[i] == std::string("-path") && i + 1 < argc) {
