@@ -1,4 +1,3 @@
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -17,9 +16,6 @@ std::string gResourcePath = "../assets/";
         ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent, \
         ECSEngine::PhysicsComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
-
-void LoadMap([[maybe_unused]] Engine& engine, [[maybe_unused]] const std::string& path,
-             [[maybe_unused]] const std::string& file) {}
 
 int main(int argc, char* argv[]) {
     if (argc >= 3 && argv[1] == std::string("-path")) {
