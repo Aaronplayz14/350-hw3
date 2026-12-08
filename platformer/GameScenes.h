@@ -42,6 +42,21 @@ using GameSceneView = ECSEngine::SceneView<ROLLING_GAME_COMPONENTS>;
 constexpr float kBallRadius = 59.0f;
 constexpr float kRespawnMargin = 8.0f;
 
+struct CourseInfo {
+    const char* mapFile;
+    const char* subtitle;
+};
+
+inline constexpr std::array kPlayableCourses = {
+    CourseInfo{"course_01.map", "THE FIRST ROLL"},
+    CourseInfo{"course_02.map", ""}
+};
+
+inline std::string CourseNumber(int courseIndex) {
+    const int number = courseIndex + 1;
+    return (number < 10 ? "0" : "") + std::to_string(number);
+}
+
 extern std::string gResourcePath;
 
 inline std::string AssetPath(const std::string& file) {
@@ -332,12 +347,12 @@ inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
         const float x = centerX - 350.0f * scale + column * 140.0f * scale;
         const float y = centerY - 142.0f * scale + row * 125.0f * scale;
         const bool isSelected = course == selected;
-        const bool isReady = course == 0;
+        const bool isReady = course < static_cast<int>(kPlayableCourses.size());
         FillRect(window, {{x, y}, {cardWidth * scale, cardHeight * scale}},
                  isSelected ? sf::Color(15, 50, 66, 255) : sf::Color(9, 27, 45, 245),
                  isSelected ? sf::Color(130, 241, 229) : sf::Color(37, 68, 88),
                  (isSelected ? 3.0f : 1.0f) * scale);
-        DrawPixelText(window, "0" + std::to_string(course + 1), x + cardWidth * scale * 0.5f,
+        DrawPixelText(window, CourseNumber(course), x + cardWidth * scale * 0.5f,
                       y + 17.0f * scale, 7.0f * scale,
                       isReady ? sf::Color(255, 205, 113) : sf::Color(144, 166, 183));
         DrawPixelText(window, isReady ? "READY" : "SOON", x + cardWidth * scale * 0.5f,
@@ -345,7 +360,11 @@ inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
                       isReady ? sf::Color(130, 241, 229) : sf::Color(117, 139, 154));
     }
 
-    const std::string status = selected == 0 ? "THE FIRST ROLL" : "COURSE 01 IS AVAILABLE";
+    std::string status = "COMING SOON";
+    if (selected < static_cast<int>(kPlayableCourses.size())) {
+        const std::string subtitle = kPlayableCourses[selected].subtitle;
+        status = subtitle.empty() ? "COURSE " + CourseNumber(selected) : subtitle;
+    }
     DrawPixelText(window, status, centerX, centerY + 143.0f * scale,
                   4.0f * scale, {255, 205, 113});
     DrawPixelText(window, "ARROWS SELECT   ENTER START", centerX,
@@ -379,8 +398,8 @@ inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) 
     RegisterSoundIfAvailable(sounds, "levelfinish.mp3", "levelfinish");
 }
 
-inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, const CourseGoal& goal,
-                      ECSEngine::Point2D ballPosition, float ballRotation,
+inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int courseIndex,
+                      const CourseGoal& goal, ECSEngine::Point2D ballPosition, float ballRotation,
                       float glowTime, float gravityAngle) {
     auto& shaders = scene.GetShaderManager();
     auto& sprites = scene.GetSpriteManager();
@@ -390,8 +409,10 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, const Cour
     const float height = static_cast<float>(window.getSize().y);
     const float centerX = width * 0.5f;
 
-    DrawPixelText(window, "COURSE 01 - THE FIRST ROLL", centerX,
-                  34.0f * scale, 4.0f * scale, {247, 246, 232});
+    std::string title = "COURSE " + CourseNumber(courseIndex);
+    const std::string subtitle = kPlayableCourses[courseIndex].subtitle;
+    if (!subtitle.empty()) title += " - " + subtitle;
+    DrawPixelText(window, title, centerX, 34.0f * scale, 4.0f * scale, {247, 246, 232});
     DrawPixelText(window, "ESC  PAUSE", width - 120.0f * scale,
                   36.0f * scale, 3.0f * scale, {130, 241, 229});
 
@@ -479,7 +500,7 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, const Cour
                   height - 70.0f * scale, 2.5f * scale, {186, 211, 224});
 }
 
-inline void DrawPauseMenu(sf::RenderWindow& window, int selected) {
+inline void DrawPauseMenu(sf::RenderWindow& window, int selected, int courseIndex) {
     const float scale = UiScale(window);
     const float centerX = static_cast<float>(window.getSize().x) * 0.5f;
     const float centerY = static_cast<float>(window.getSize().y) * 0.5f;
@@ -491,7 +512,7 @@ inline void DrawPauseMenu(sf::RenderWindow& window, int selected) {
              {6, 19, 36, 249}, {77, 129, 151}, 2.0f * scale);
     DrawPixelText(window, "PAUSED", centerX, centerY - 153.0f * scale,
                   9.0f * scale, {130, 241, 229});
-    DrawPixelText(window, "COURSE 01", centerX, centerY - 84.0f * scale,
+    DrawPixelText(window, "COURSE " + CourseNumber(courseIndex), centerX, centerY - 84.0f * scale,
                   3.0f * scale, {174, 202, 216});
 
     const std::array<std::string, 3> labels = {
@@ -513,8 +534,9 @@ inline void DrawPauseMenu(sf::RenderWindow& window, int selected) {
                   centerY + 174.0f * scale, 2.0f * scale, {137, 166, 183});
 }
 
-inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine);
-inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, const CourseMap& course,
+inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int courseIndex);
+inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, int courseIndex,
+                                                    const CourseMap& course,
                                                     float ballRotation, float gravityAngle,
                                                     ECSEngine::Point2D ballPosition,
                                                     ECSEngine::Point2D cameraPosition,
@@ -545,7 +567,9 @@ public:
             if (down && !input->lastKeydown[ECSEngine::Key::Down]) mSelected = (mSelected + 5) % 10;
             if (left && !input->lastKeydown[ECSEngine::Key::Left]) mSelected = (mSelected + 9) % 10;
             if (right && !input->lastKeydown[ECSEngine::Key::Right]) mSelected = (mSelected + 1) % 10;
-            if (enter && !enterBefore && mSelected == 0) engine->AddScene(MakeLevelScene(engine));
+            if (enter && !enterBefore && mSelected < static_cast<int>(kPlayableCourses.size())) {
+                engine->AddScene(MakeLevelScene(engine, mSelected));
+            }
         }
         DrawCourseSelect(*window, mSelected);
         return ECSEngine::kContinue;
@@ -557,8 +581,8 @@ private:
 
 class CourseSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
-    CourseSystem(CourseMap course, CourseGoal goal)
-        : mCourse(std::move(course)), mGoal(goal) {}
+    CourseSystem(int courseIndex, CourseMap course, CourseGoal goal)
+        : mCourseIndex(courseIndex), mCourse(std::move(course)), mGoal(goal) {}
 
     const std::string& GetName() const override {
         static const std::string name("CourseSystem");
@@ -586,12 +610,13 @@ public:
             if (escape) {
                 const auto cameraPosition = scene->GetWindowManager().GetWorldCenter();
                 const float cameraScale = scene->GetWindowManager().GetWorldScale();
-                engine->AddScene(MakePauseScene(engine, mCourse, ballRotation, gravityAngle,
-                                                ballPosition, cameraPosition, cameraScale));
+                engine->AddScene(MakePauseScene(engine, mCourseIndex, mCourse, ballRotation,
+                                                gravityAngle, ballPosition, cameraPosition,
+                                                cameraScale));
             }
         }
         auto window = scene->GetWindowManager().GetWindow();
-        if (window) DrawLevel(*scene, *window, mGoal, ballPosition, ballRotation,
+        if (window) DrawLevel(*scene, *window, mCourseIndex, mGoal, ballPosition, ballRotation,
                               mClock.getElapsedTime().asSeconds(), gravityAngle);
         if (window && mFinished)
             DrawPixelText(*window, "COURSE COMPLETE!", static_cast<float>(window->getSize().x) * 0.5f,
@@ -611,6 +636,7 @@ private:
     }
 
     sf::Clock mClock;
+    int mCourseIndex;
     CourseMap mCourse;
     CourseGoal mGoal;
     bool mFinished = false;
@@ -618,10 +644,10 @@ private:
 
 class PauseMenuSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
-    PauseMenuSystem(float ballRotation, float gravityAngle, ECSEngine::Point2D ballPosition,
-                    CourseGoal goal)
-        : mBallRotation(ballRotation), mGravityAngle(gravityAngle), mBallPosition(ballPosition),
-          mGoal(goal) {}
+    PauseMenuSystem(int courseIndex, float ballRotation, float gravityAngle,
+                    ECSEngine::Point2D ballPosition, CourseGoal goal)
+        : mCourseIndex(courseIndex), mBallRotation(ballRotation), mGravityAngle(gravityAngle),
+          mBallPosition(ballPosition), mGoal(goal) {}
 
     const std::string& GetName() const override {
         static const std::string name("PauseMenuSystem");
@@ -649,7 +675,7 @@ public:
                 } else if (mSelected == 1) {
                     engine->PopScene();
                     engine->PopScene();
-                    engine->AddScene(MakeLevelScene(engine));
+                    engine->AddScene(MakeLevelScene(engine, mCourseIndex));
                 } else {
                     engine->PopScene();
                     engine->PopScene();
@@ -658,15 +684,16 @@ public:
         }
         auto window = scene->GetWindowManager().GetWindow();
         if (window) {
-            DrawLevel(*scene, *window, mGoal, mBallPosition, mBallRotation,
+            DrawLevel(*scene, *window, mCourseIndex, mGoal, mBallPosition, mBallRotation,
                       mClock.getElapsedTime().asSeconds(), mGravityAngle);
-            DrawPauseMenu(*window, mSelected);
+            DrawPauseMenu(*window, mSelected, mCourseIndex);
         }
         return ECSEngine::kContinue;
     }
 
 private:
     sf::Clock mClock;
+    int mCourseIndex;
     float mBallRotation;
     float mGravityAngle;
     ECSEngine::Point2D mBallPosition;
@@ -728,8 +755,8 @@ public:
     }
 };
 
-inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine) {
-    auto course = LoadCourseMap(AssetPath("course_01.map"));
+inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int courseIndex) {
+    auto course = LoadCourseMap(AssetPath(kPlayableCourses.at(courseIndex).mapFile));
     // Keep the ball aligned with the bottom of the player marker's sprite.
     const auto start = course.playerMarker + ECSEngine::Point2D(
         0.0f, course.dictionary.at('P').source.height - 2.0f * kBallRadius);
@@ -755,12 +782,13 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine) {
     systems.AddSystem(std::make_unique<BallAvatarFollowSystem>());
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
-    systems.AddSystem(std::make_unique<CourseSystem>(std::move(course), goal));
+    systems.AddSystem(std::make_unique<CourseSystem>(courseIndex, std::move(course), goal));
     AddBallAvatarPreview(scene, atlas, start);
     return scene;
 }
 
-inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, const CourseMap& course,
+inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, int courseIndex,
+                                                    const CourseMap& course,
                                                     float ballRotation, float gravityAngle,
                                                     ECSEngine::Point2D ballPosition,
                                                     ECSEngine::Point2D cameraPosition,
@@ -779,7 +807,7 @@ inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, con
     AddInputEntity(scene);
     scene->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
     scene->GetSystemManager().AddSystem(std::make_unique<PauseMenuSystem>(
-        ballRotation, gravityAngle, ballPosition, goal));
+        courseIndex, ballRotation, gravityAngle, ballPosition, goal));
     AddBallAvatarPreview(scene, atlas, ballPosition);
     return scene;
 }

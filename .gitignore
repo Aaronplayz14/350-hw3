@@ -10,20 +10,16 @@
 *.map
 !assets/background.map
 !assets/middleground.map
-!assets/level_1.map
-!assets/level_2.map
-!assets/level_3.map
-!assets/level_4.map
-!assets/level_5.map
-!assets/level_6.map
-!assets/level_7.map
-!assets/level_8.map
-!assets/level_9.map
-!assets/level_10.map
-!assets/level_11.map
-!assets/level_12.map
 !assets/course_01.map
 !assets/course_02.map
+!assets/course_03.map
+!assets/course_04.map
+!assets/course_05.map
+!assets/course_06.map
+!assets/course_07.map
+!assets/course_08.map
+!assets/course_09.map
+!assets/course_10.map
 *.exp
 
 # Precompiled Headers
