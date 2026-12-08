@@ -495,15 +495,11 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int course
     std::string title = "COURSE " + CourseNumber(courseIndex);
     const std::string subtitle = kPlayableCourses[courseIndex].subtitle;
     if (!subtitle.empty()) title += " - " + subtitle;
-    FillRect(window, {{centerX - 265.0f * scale, 14.0f * scale},
-                      {530.0f * scale, 50.0f * scale}}, {4, 17, 29, 205},
-             {44, 91, 104, 220}, 1.0f * scale);
-    FillRect(window, {{width - 184.0f * scale, 18.0f * scale},
-                      {166.0f * scale, 42.0f * scale}}, {4, 17, 29, 205},
-             {44, 91, 104, 220}, 1.0f * scale);
-    DrawPixelText(window, title, centerX, 34.0f * scale, 4.0f * scale, {255, 255, 255});
+    const sf::Color hudOutline(11, 35, 52);
+    DrawPixelText(window, title, centerX, 34.0f * scale, 4.0f * scale,
+                  {255, 204, 92}, hudOutline);
     DrawPixelText(window, "ESC  PAUSE", width - 120.0f * scale,
-                  36.0f * scale, 3.0f * scale, {162, 255, 147});
+                  36.0f * scale, 3.0f * scale, {255, 126, 112}, hudOutline);
 
     const auto ballTopLeft = camera.WorldToWindow(ballPosition);
     const float ballRadius = camera.WorldToWindow(kBallRadius);
@@ -544,11 +540,8 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int course
         window.draw(glow);
     }
     DrawPixelText(window, "GOAL", goalX, goalY - camera.WorldToWindow(57.0f),
-                  2.5f * scale, {255, 246, 183});
+                  2.5f * scale, {255, 226, 94}, hudOutline);
 
-    FillRect(window, {{24.0f * scale, 77.0f * scale},
-                      {292.0f * scale, 127.0f * scale}}, {4, 17, 29, 205},
-             {44, 91, 104, 220}, 1.0f * scale);
     const auto& arrowRect = sprites.GetTextureRect(gravityArrowSprite);
     sf::Sprite gravityArrow(sprites.GetTexture(), arrowRect);
     gravityArrow.setOrigin({static_cast<float>(arrowRect.size.x) * 0.5f,
@@ -563,15 +556,12 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int course
     gravityArrow.setRotation(sf::degrees(-gravityAngle * 180.0f / 3.14159265358979323846f));
     window.draw(gravityArrow);
     DrawPixelText(window, "GRAVITY", 173.0f * scale,
-                  121.0f * scale, 3.0f * scale, {162, 255, 147});
+                  121.0f * scale, 3.0f * scale, {125, 239, 162}, hudOutline);
 
-    FillRect(window, {{centerX - 278.0f * scale, height - 128.0f * scale},
-                      {556.0f * scale, 78.0f * scale}}, {4, 17, 29, 205},
-             {44, 91, 104, 220}, 1.0f * scale);
     DrawPixelText(window, "ARROWS: SLIGHT TILT", centerX,
-                  height - 104.0f * scale, 3.0f * scale, {255, 255, 255});
+                  height - 104.0f * scale, 3.0f * scale, {113, 220, 255}, hudOutline);
     DrawPixelText(window, "SPACE + ARROWS: HARD TILT", centerX,
-                  height - 70.0f * scale, 2.5f * scale, {255, 235, 165});
+                  height - 70.0f * scale, 2.5f * scale, {255, 169, 111}, hudOutline);
 }
 
 inline void DrawPauseMenu(sf::RenderWindow& window, int selected, int courseIndex) {
@@ -702,7 +692,7 @@ public:
         if (window && mFinished)
             DrawPixelText(*window, "COURSE COMPLETE!", static_cast<float>(window->getSize().x) * 0.5f,
                           static_cast<float>(window->getSize().y) * 0.5f - 82.0f * UiScale(*window),
-                          6.0f * UiScale(*window), {130, 241, 229});
+                          6.0f * UiScale(*window), {255, 204, 92}, {11, 35, 52});
         if (mFinished) {
             const float elapsed = mCompletionClock.getElapsedTime().asSeconds();
             bool fanfareFinished = elapsed >= std::max(1.25f, mCompletionDuration);

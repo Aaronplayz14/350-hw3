@@ -58,29 +58,56 @@ inline std::array<unsigned char, 5> Glyph(char character) {
 }
 
 inline void DrawPixelText(sf::RenderWindow& window, const std::string& text,
-                          float centerX, float top, float pixelSize, sf::Color color) {
+                          float centerX, float top, float pixelSize, sf::Color color,
+                          sf::Color outlineColor = sf::Color::Transparent) {
     sf::VertexArray pixels(sf::PrimitiveType::Triangles);
+    sf::VertexArray outline(sf::PrimitiveType::Triangles);
     const float advance = pixelSize * 4.0f;
     const float totalWidth = text.empty() ? 0.0f : advance * static_cast<float>(text.size()) - pixelSize;
     const float startX = centerX - totalWidth * 0.5f;
+    const auto appendPixel = [pixelSize](sf::VertexArray& target, float left, float topY,
+                                         sf::Color pixelColor) {
+        const float right = left + pixelSize;
+        const float bottom = topY + pixelSize;
+        const std::size_t vertex = target.getVertexCount();
+        target.resize(vertex + 6);
+        target[vertex + 0] = {{left, topY}, pixelColor};
+        target[vertex + 1] = {{right, topY}, pixelColor};
+        target[vertex + 2] = {{right, bottom}, pixelColor};
+        target[vertex + 3] = {{left, topY}, pixelColor};
+        target[vertex + 4] = {{right, bottom}, pixelColor};
+        target[vertex + 5] = {{left, bottom}, pixelColor};
+    };
+    constexpr std::array<std::array<int, 2>, 8> outlineOffsets = {{
+        {{-1, -1}}, {{0, -1}}, {{1, -1}}, {{-1, 0}},
+        {{1, 0}}, {{-1, 1}}, {{0, 1}}, {{1, 1}}
+    }};
 
     for (std::size_t character = 0; character < text.size(); ++character) {
-        const auto rows = Glyph(text[character]);
-        for (std::size_t row = 0; row < rows.size(); ++row) {
+        const auto glyphRows = Glyph(text[character]);
+        for (std::size_t row = 0; row < glyphRows.size(); ++row) {
             for (unsigned int column = 0; column < 3; ++column) {
-                if ((rows[row] & (1U << (2U - column))) == 0) continue;
+                if ((glyphRows[row] & (1U << (2U - column))) == 0) continue;
                 const float left = startX + advance * static_cast<float>(character) + pixelSize * column;
                 const float topY = top + pixelSize * static_cast<float>(row);
-                const float right = left + pixelSize;
-                const float bottom = topY + pixelSize;
-                const std::size_t vertex = pixels.getVertexCount();
-                pixels.resize(vertex + 6);
-                pixels[vertex + 0] = {{left, topY}, color};
-                pixels[vertex + 1] = {{right, topY}, color};
-                pixels[vertex + 2] = {{right, bottom}, color};
-                pixels[vertex + 3] = {{left, topY}, color};
-                pixels[vertex + 4] = {{right, bottom}, color};
-                pixels[vertex + 5] = {{left, bottom}, color};
+                if (outlineColor.a > 0) {
+                    for (const auto& offset : outlineOffsets) {
+                        appendPixel(outline, left + pixelSize * offset[0],
+                                   topY + pixelSize * offset[1], outlineColor);
+                    }
+                }
+            }
+        }
+    }
+    window.draw(outline);
+    for (std::size_t character = 0; character < text.size(); ++character) {
+        const auto glyphRows = Glyph(text[character]);
+        for (std::size_t row = 0; row < glyphRows.size(); ++row) {
+            for (unsigned int column = 0; column < 3; ++column) {
+                if ((glyphRows[row] & (1U << (2U - column))) == 0) continue;
+                const float left = startX + advance * static_cast<float>(character) + pixelSize * column;
+                const float topY = top + pixelSize * static_cast<float>(row);
+                appendPixel(pixels, left, topY, color);
             }
         }
     }
