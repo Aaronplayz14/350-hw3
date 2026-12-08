@@ -51,7 +51,10 @@ inline constexpr std::array kPlayableCourses = {
     CourseInfo{"course_01.map", "THE FIRST ROLL"},
     CourseInfo{"course_02.map", ""},
     CourseInfo{"course_03.map", ""},
-    CourseInfo{"course_04.map", ""}
+    CourseInfo{"course_04.map", ""},
+    CourseInfo{"course_05.map", ""},
+    CourseInfo{"course_06.map", ""},
+    CourseInfo{"course_07.map", ""}
 };
 
 inline std::string CourseNumber(int courseIndex) {
