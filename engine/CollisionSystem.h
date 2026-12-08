@@ -6,6 +6,7 @@
 #include "PhysicsComponent.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -177,7 +178,10 @@ private:
             }
             CollisionComponent& playerCollision =
                 entities.template GetComponent<CollisionComponent>(id);
-            if (playerCollision.staticEntity) continue;
+            // The ball's contacts already come from the actual surface normals.
+            const bool usesBallPhysics = playerCollision.shape == CollisionShape::Circle &&
+                entities.template HasComponent<PhysicsComponent>(id);
+            if (playerCollision.staticEntity || usesBallPhysics) continue;
             playerCollision.onLeftWall = 0;
             playerCollision.onRightWall = 0;
             const Rect playerBounds = WorldBounds(entities, id);
@@ -449,13 +453,7 @@ private:
         } else {
             std::array<Point2D, 4> vertices{};
             std::size_t count = 4;
-            if (surfaceCollision.shape == CollisionShape::Triangle) {
-                count = 3;
-                for (std::size_t i = 0; i < count; ++i) {
-                    vertices[i] = surfaceCollision.triangleVertices[i] +
-                                  entities.template GetComponent<LocationComponent>(surfaceID).loc;
-                }
-            } else {
+            if (surfaceCollision.shape == CollisionShape::Rectangle) {
                 vertices[0] = surfaceBounds.topLeft;
                 vertices[1] = Point2D(surfaceBounds.topLeft.x + surfaceBounds.width,
                                       surfaceBounds.topLeft.y);
@@ -463,6 +461,12 @@ private:
                                       surfaceBounds.topLeft.y + surfaceBounds.height);
                 vertices[3] = Point2D(surfaceBounds.topLeft.x,
                                       surfaceBounds.topLeft.y + surfaceBounds.height);
+            } else {
+                count = surfaceCollision.shape == CollisionShape::Triangle ? 3 : 4;
+                const auto& position =
+                    entities.template GetComponent<LocationComponent>(surfaceID).loc;
+                for (std::size_t i = 0; i < count; ++i)
+                    vertices[i] = surfaceCollision.polygonVertices[i] + position;
             }
 
             float nearestDistanceSquared = std::numeric_limits<float>::max();
@@ -534,9 +538,9 @@ private:
         ballMovement.velocity -= tangent * (1.0f - friction);
 
         if (normal.y < -0.5f) ballCollision.onGround = 1;
-        if (normal.y > 0.5f) ballCollision.onCeiling = 1;
-        if (normal.x < -0.5f) ballCollision.onRightWall = 1;
-        if (normal.x > 0.5f) ballCollision.onLeftWall = 1;
+        else if (normal.y > 0.5f) ballCollision.onCeiling = 1;
+        else if (normal.x < -0.5f) ballCollision.onRightWall = 1;
+        else if (normal.x > 0.5f) ballCollision.onLeftWall = 1;
     }
 
     static bool HadContactOnSide(const PreviousFlags& flags, CollisionSide side) {
