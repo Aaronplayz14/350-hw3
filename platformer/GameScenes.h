@@ -49,7 +49,8 @@ struct CourseInfo {
 
 inline constexpr std::array kPlayableCourses = {
     CourseInfo{"course_01.map", "THE FIRST ROLL"},
-    CourseInfo{"course_02.map", ""}
+    CourseInfo{"course_02.map", ""},
+    CourseInfo{"course_03.map", ""}
 };
 
 inline std::string CourseNumber(int courseIndex) {
