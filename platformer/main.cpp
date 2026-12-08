@@ -18,13 +18,24 @@ std::string gResourcePath = "../assets/";
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
 int main(int argc, char* argv[]) {
-    if (argc >= 3 && argv[1] == std::string("-path")) {
-        RollingGame::gResourcePath = argv[2];
+    bool startInLevel = false;
+    for (int i = 1; i < argc; ++i) {
+        if (argv[i] == std::string("-path") && i + 1 < argc) {
+            RollingGame::gResourcePath = argv[++i];
+        } else if (argv[i] == std::string("-level")) {
+            startInLevel = true;
+        }
     }
-    std::cout << "Usage: " << argv[0] << " [-path resource_path]\n";
+    std::cout << "Usage: " << argv[0] << " [-path resource_path] [-level]\n";
     std::cout << "Using resource path: " << RollingGame::gResourcePath << "\n";
 
     Engine engine(1024, 768, "Gravity Shift");
+    if (startInLevel) {
+        // Skip the menu and load course_01.map directly, for map inspection.
+        engine.AddScene(RollingGame::MakeLevelScene(&engine));
+        engine.Run();
+        return 0;
+    }
     auto menu = engine.MakeScene();
     auto atlas = RollingGame::RegisterCourseAtlas(menu);
     RollingGame::DrawSkyBackdrop(menu, atlas);

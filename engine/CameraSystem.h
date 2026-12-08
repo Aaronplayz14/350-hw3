@@ -4,6 +4,7 @@
 
 #include "Scene.h"
 
+#include <algorithm>
 #include <unordered_map>
 
 #include "LocationComponent.h"
@@ -76,10 +77,18 @@ public:
 
                 const EntityID idFol = entities.template GetComponent<CameraFollower>(follower).entityID;
                 if (!entities.IsValid(idFol) ||
-                    !entities.template HasComponent<LocationComponent>(idFol)) continue;
+                    !entities.template HasComponent<LocationComponent>(idFol) ||
+                    !entities.template HasComponent<CollisionComponent>(idFol)) continue;
 
                 const LocationComponent& locationComponent = entities.template GetComponent<LocationComponent>(idFol);
                 const CollisionComponent& collisionComponent = entities.template GetComponent<CollisionComponent>(idFol);
+
+                if (cameraComponent.followTargetCenter) {
+                    const Rect& bounds = collisionComponent.collisionBox;
+                    cameraComponent.position = locationComponent.loc + bounds.topLeft +
+                        Point2D(bounds.width / 2.0f, bounds.height / 2.0f);
+                    break;
+                }
 
                 Rect worldHard = windowManager.WindowToWorld(cameraComponent.hardExclusion);
                 Rect worldSoft = windowManager.WindowToWorld(cameraComponent.softExclusion);
@@ -96,6 +105,17 @@ public:
                     cameraComponent.position.x += distFromZone * cameraComponent.speed;
                 }
 
+            }
+
+            // Keep the view inside the level so the camera never reveals the
+            // empty space beyond the map's edges.
+            if (cameraComponent.clampToBounds) {
+                cameraComponent.position.x = std::clamp(cameraComponent.position.x,
+                                                        cameraComponent.minPosition.x,
+                                                        cameraComponent.maxPosition.x);
+                cameraComponent.position.y = std::clamp(cameraComponent.position.y,
+                                                        cameraComponent.minPosition.y,
+                                                        cameraComponent.maxPosition.y);
             }
 
             // Sample and advance once per camera frame, even without a

@@ -24,10 +24,13 @@ struct CourseTile {
 };
 
 struct CourseMap {
+    ECSEngine::Point2D origin;
     ECSEngine::Point2D tileSize;
     ECSEngine::Point2D playerMarker;
     ECSEngine::Point2D goalMarker;
-    float bottom;
+    int columns = 0;
+    int rows = 0;
+    float bottom = 0.0f;
     std::unordered_map<char, CourseTileDefinition> dictionary;
     std::vector<CourseTile> terrain;
 };
@@ -73,6 +76,9 @@ inline CourseMap LoadCourseMap(const std::string& path) {
             throw std::runtime_error("Invalid course dictionary entry in: " + path + " (" + line + ")");
     }
     if (rows == 0) throw std::runtime_error("Missing course map header in: " + path);
+    course.origin = origin;
+    course.columns = columns;
+    course.rows = rows;
     course.bottom = origin.y + rows * course.tileSize.y;
 
     bool foundPlayer = false;

@@ -7,6 +7,7 @@
 #include "Keyboard.h"
 
 #include <cmath>
+#include <string>
 
 namespace ECSEngine {
 
@@ -25,7 +26,7 @@ public:
         return name;
     }
 
-    tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
+    tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         auto& entities = scene->GetEntityManager();
 
         for (auto it = entities.begin(); it != entities.end(); ++it) {
@@ -44,6 +45,17 @@ public:
             const bool right = input.keydown[Key::Right];
             const bool hardTilt = input.keydown[Key::Space];
 
+            // Play the speed-tier sound on the frame the tilt is engaged:
+            // slight tilt (arrow only) = midspeed, hard tilt (Space + arrow)
+            // = fastspeed. Releasing a key or holding the same tilt is silent.
+            const bool directionHeld = left != right;
+            const bool freshDirection = (left && !input.lastKeydown[Key::Left]) ||
+                                        (right && !input.lastKeydown[Key::Right]);
+            const bool freshHardTilt = hardTilt && !input.lastKeydown[Key::Space];
+            if (directionHeld && (freshDirection || freshHardTilt)) {
+                PlaySoundIfPresent(engine, hardTilt ? "fastspeed" : "midspeed");
+            }
+
             float angle = 0.0f;
             if (left != right) {
                 const float tilt = hardTilt ? kHardGravityTiltRadians
@@ -60,6 +72,13 @@ public:
         }
 
         return kContinue;
+    }
+
+private:
+    static void PlaySoundIfPresent(EngineView<Components...>* engine, const std::string& name) {
+        if (engine == nullptr) return;
+        SoundManager& sounds = engine->GetSoundManager();
+        if (sounds.HasSound(name)) sounds.PlaySound(name);
     }
 };
 
