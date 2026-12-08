@@ -61,7 +61,9 @@ public:
             if (!ProcessEvents()) break;
             ApplySceneChanges();
             if (mScenes.empty()) break;
-            mWindow->clear(sf::Color::Black);
+            // Match the backdrop's solid sky colour so any brief uncovered
+            // edge never flashes black (especially on zoomed-out courses).
+            mWindow->clear(sf::Color(195, 227, 255));
             if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
             ApplySceneChanges();
             DebugDraw();

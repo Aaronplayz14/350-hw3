@@ -505,9 +505,14 @@ private:
 
         const float incomingNormalSpeed = std::max(0.0f, -ballMovement.velocity.Dot(normal));
         PhysicsComponent& physics = entities.template GetComponent<PhysicsComponent>(ballID);
-        if (physics.impactSoundCooldownFrames == 0) {
+        const Entity* ballEntity = entities.GetEntity(ballID);
+        const bool isPlayer = ballEntity != nullptr && ballEntity->GetName() == "player";
+        const bool isDamagingPlayer = isPlayer && surfaceCollision.doesDamage;
+        if (!isDamagingPlayer && physics.restitution > 0.0f &&
+            physics.impactSoundCooldownFrames == 0) {
             if (incomingNormalSpeed >= 22.0f) {
                 PlaySoundIfPresent(engine, "fastspeed");
+                PlaySoundIfPresent(engine, "ricochet");
                 physics.impactSoundCooldownFrames = 6;
             } else if (incomingNormalSpeed >= 8.0f) {
                 PlaySoundIfPresent(engine, "midspeed");
@@ -515,9 +520,7 @@ private:
             }
         }
 
-        const Entity* ballEntity = entities.GetEntity(ballID);
-        const bool isPlayer = ballEntity != nullptr && ballEntity->GetName() == "player";
-        if (isPlayer && surfaceCollision.doesDamage) {
+        if (isDamagingPlayer) {
             RespawnPlayer(entities, ballID);
             return;
         }

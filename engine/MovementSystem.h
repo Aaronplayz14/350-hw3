@@ -49,7 +49,7 @@ public:
                 if (collision.shape == CollisionShape::Circle && collision.circleRadius > 0.0f) {
                     PhysicsComponent& physics =
                         scene->GetEntityManager().template GetComponent<PhysicsComponent>(id);
-                    physics.rotation += movementComponent.velocity.x / collision.circleRadius;
+                    physics.rotation -= movementComponent.velocity.x / collision.circleRadius;
                     if (physics.impactSoundCooldownFrames > 0)
                         --physics.impactSoundCooldownFrames;
                 }

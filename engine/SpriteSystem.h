@@ -36,7 +36,8 @@ public:
             const EntityID id = entity.GetID();
             if (!entities.template HasComponent<SpriteComponent>(id)) continue;
             auto& sprite = entities.template GetComponent<SpriteComponent>(id);
-            if (!sprite.animationFrames.empty() && sprite.framesPerAnimationFrame > 0) {
+            if (sprite.animationEnabled && !sprite.animationFrames.empty() &&
+                sprite.framesPerAnimationFrame > 0) {
                 if (++sprite.animationTicks >= sprite.framesPerAnimationFrame) {
                     sprite.animationTicks = 0;
                     sprite.animationFrameIndex = (sprite.animationFrameIndex + 1) % sprite.animationFrames.size();
@@ -105,8 +106,12 @@ public:
             if (screen.height <= 0.0f) screen.height = static_cast<float>(uv.size.y);
             const float left = screen.topLeft.x, top = screen.topLeft.y;
             const float right = left + screen.width, bottom = top + screen.height;
-            const float u0 = static_cast<float>(uv.position.x), v0 = static_cast<float>(uv.position.y);
-            const float u1 = u0 + static_cast<float>(uv.size.x), v1 = v0 + static_cast<float>(uv.size.y);
+            const float u0 = static_cast<float>(sprite.flipX
+                ? uv.position.x + uv.size.x : uv.position.x);
+            const float u1 = static_cast<float>(sprite.flipX
+                ? uv.position.x : uv.position.x + uv.size.x);
+            const float v0 = static_cast<float>(uv.position.y);
+            const float v1 = v0 + static_cast<float>(uv.size.y);
             const std::size_t start = batch.getVertexCount();
             batch.resize(start + 6);
             batch[start + 0] = {{left, top}, sf::Color::White, {u0, v0}};

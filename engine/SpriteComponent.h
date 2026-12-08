@@ -18,6 +18,9 @@ struct SpriteComponent {
     int layer = 0;
     std::string shaderName;
     float parallaxFactor = 1.0f;
+    bool flipX = false;
+    SpriteID idleTextureID = 0;
+    bool animationEnabled = true;
     std::vector<SpriteID> animationFrames;
     unsigned int framesPerAnimationFrame = 8;
     unsigned int animationTicks = 0;
