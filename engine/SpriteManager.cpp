@@ -13,9 +13,14 @@ SpriteID SpriteManager::RegisterTexture(const std::string& texturePath, const Re
             throw std::runtime_error("SpriteManager could not allocate its sprite atlas");
         mTexture.setSmooth(false);
     }
-    sf::Image source;
-    if (texturePath.empty() || !source.loadFromFile(texturePath))
-        throw std::runtime_error("SpriteManager could not load texture: " + texturePath);
+    auto sourceIt = mSourceImageCache.find(texturePath);
+    if (sourceIt == mSourceImageCache.end()) {
+        auto source = std::make_unique<sf::Image>();
+        if (texturePath.empty() || !source->loadFromFile(texturePath))
+            throw std::runtime_error("SpriteManager could not load texture: " + texturePath);
+        sourceIt = mSourceImageCache.emplace(texturePath, std::move(source)).first;
+    }
+    const sf::Image& source = *sourceIt->second;
 
     const auto imageSize = source.getSize();
     int x = static_cast<int>(sourceRect.topLeft.x);

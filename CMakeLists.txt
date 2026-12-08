@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/sprite_catalog.json"
+               "${CMAKE_CURRENT_BINARY_DIR}/assets/sprite_catalog.json" COPYONLY)
 
 function(enable_warnings target)
     if(MSVC)

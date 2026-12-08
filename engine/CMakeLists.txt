@@ -28,6 +28,7 @@ set(ECS_ENGINE_FILES
     SystemComponents.h
     MathUtil.h
     Keyboard.h
+    SpriteAtlas.h
 )
 
 set(ECS_COMPONENT_FILES
