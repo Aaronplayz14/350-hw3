@@ -3,6 +3,7 @@
 #include "SystemComponents.h"
 
 #include "Scene.h"
+#include "PhysicsComponent.h"
 
 namespace ECSEngine {
 
@@ -40,6 +41,19 @@ public:
             LocationComponent& locationComponent = entities.template GetComponent<LocationComponent>(id);
 
             locationComponent.loc += movementComponent.velocity;
+
+            if (scene->GetEntityManager().template HasComponent<CollisionComponent>(id) &&
+                scene->GetEntityManager().template HasComponent<PhysicsComponent>(id)) {
+                const CollisionComponent& collision =
+                    scene->GetEntityManager().template GetComponent<CollisionComponent>(id);
+                if (collision.shape == CollisionShape::Circle && collision.circleRadius > 0.0f) {
+                    PhysicsComponent& physics =
+                        scene->GetEntityManager().template GetComponent<PhysicsComponent>(id);
+                    physics.rotation += movementComponent.velocity.x / collision.circleRadius;
+                    if (physics.impactSoundCooldownFrames > 0)
+                        --physics.impactSoundCooldownFrames;
+                }
+            }
 
             // Collision flags are now cleared by CollisionSystem instead of
             // here. InputSystem needs last frame's flags before CollisionSystem

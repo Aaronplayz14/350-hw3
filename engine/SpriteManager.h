@@ -36,6 +36,7 @@ private:
     unsigned int mRowMaxY = 0;
     unsigned int mColMinX = 0;
     sf::Texture mTexture;
+    std::unordered_map<std::string, std::unique_ptr<sf::Image>> mSourceImageCache;
     std::unordered_map<std::string, SpriteID> mSpriteMap;
     std::vector<sf::IntRect> mRects;
     std::vector<std::unique_ptr<sf::Sprite>> mSprites;

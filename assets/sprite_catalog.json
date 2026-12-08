@@ -1,0 +1,22 @@
+{
+  "background.sky_clouds": "sprite_1.png",
+  "background.grass_hills": "sprite_3.png",
+  "background.grass_hills_trees": "sprite_5.png",
+  "background.green_fill": "sprite_12.png",
+  "background.blue_fill": "sprite_14.png",
+  "avatar.idle": "sprite_22.png",
+  "avatar.walk_1": "sprite_26.png",
+  "avatar.walk_2": "sprite_27.png",
+  "goal.flag": "sprite_54.png",
+  "terrain.dirt": "sprite_168.png",
+  "terrain.grass_dirt": "sprite_174.png",
+  "terrain.platform_ground": "sprite_183.png",
+  "terrain.slope_rising": "sprite-frame-96.png",
+  "terrain.slope_falling": "sprite_187.png",
+  "collectible.blue_gem": "sprite_58.png",
+  "hazard.spikes": "sprite_127.png",
+  "control.escape": "keyboard_escape.png",
+  "control.left": "keyboard_arrow_left.png",
+  "control.right": "keyboard_arrow_right.png",
+  "control.space": "keyboard_space.png"
+}

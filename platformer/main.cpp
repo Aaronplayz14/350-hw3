@@ -14,7 +14,8 @@ std::string gResourcePath = "../assets/";
     ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent, \
         ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,     \
         ECSEngine::CameraFollower, ECSEngine::InputComponent, ECSEngine::GravityComponent,     \
-        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent
+        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent, \
+        ECSEngine::PhysicsComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
 void LoadMap([[maybe_unused]] Engine& engine, [[maybe_unused]] const std::string& path,
@@ -29,7 +30,8 @@ int main(int argc, char* argv[]) {
 
     Engine engine(1024, 768, "Gravity Shift");
     auto menu = engine.MakeScene();
-    RollingGame::DrawSkyBackdrop(menu);
+    auto atlas = RollingGame::RegisterCourseAtlas(menu);
+    RollingGame::DrawSkyBackdrop(menu, atlas);
     RollingGame::AddInputEntity(menu);
     menu->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
     menu->GetSystemManager().AddSystem(std::make_unique<RollingGame::MainMenuSystem>());

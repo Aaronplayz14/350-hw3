@@ -49,6 +49,10 @@ public:
         // A held key should not keep re-firing KeyPressed events; systems read
         // the persistent keydown bitset instead.
         mWindow->setKeyRepeatEnabled(false);
+        // Physics (gravity, friction, restitution) is tuned in per-frame units,
+        // following the 30 FPS convention from HW2. Without a cap the loop runs
+        // uncapped and the simulation speeds up on faster machines/displays.
+        mWindow->setFramerateLimit(30);
     }
     ~ECSEngine() override = default;
 
@@ -103,8 +107,11 @@ private:
     bool ProcessEvents() {
         // Remember this frame's starting key state before applying new events,
         // so systems can detect a fresh press with keydown && !lastKeydown.
-        if (!mScenes.empty()) {
-            auto& entities = mScenes.back()->GetEntityManager();
+        // Every scene is updated, not just the top one: a scene below a pause
+        // menu must still see releases, otherwise keys held at pause time stay
+        // stuck down when the scene resumes.
+        for (auto& scene : mScenes) {
+            auto& entities = scene->GetEntityManager();
             for (auto& entity : entities) {
                 if (!entity.IsValid()) continue;
                 const EntityID id = entity.GetID();
@@ -131,17 +138,20 @@ private:
     void SetKeyState(sf::Keyboard::Scancode scancode, bool down) {
         const int code = static_cast<int>(scancode);
         if (code < 0 || code >= static_cast<int>(sf::Keyboard::ScancodeCount)) return;
-        if (mScenes.empty()) return;
-        auto& entities = mScenes.back()->GetEntityManager();
-        for (auto& entity : entities) {
-            if (!entity.IsValid()) continue;
-            const EntityID id = entity.GetID();
-            if (!entities.template HasComponent<InputComponent>(id)) continue;
-            auto& input = entities.template GetComponent<InputComponent>(id);
-            if (down)
-                input.keydown.set(static_cast<std::size_t>(code));
-            else
-                input.keydown.reset(static_cast<std::size_t>(code));
+        // Broadcast to every scene so background scenes keep a correct key
+        // state and do not resume with stale held keys.
+        for (auto& scene : mScenes) {
+            auto& entities = scene->GetEntityManager();
+            for (auto& entity : entities) {
+                if (!entity.IsValid()) continue;
+                const EntityID id = entity.GetID();
+                if (!entities.template HasComponent<InputComponent>(id)) continue;
+                auto& input = entities.template GetComponent<InputComponent>(id);
+                if (down)
+                    input.keydown.set(static_cast<std::size_t>(code));
+                else
+                    input.keydown.reset(static_cast<std::size_t>(code));
+            }
         }
     }
     void DebugDraw() {}
