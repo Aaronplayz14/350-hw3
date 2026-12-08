@@ -14,7 +14,8 @@ std::string gResourcePath = "../assets/";
     ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent, \
         ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,     \
         ECSEngine::CameraFollower, ECSEngine::InputComponent, ECSEngine::GravityComponent,     \
-        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent
+        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent, \
+        ECSEngine::PhysicsComponent
 using Engine = ECSEngine::ECSEngine<COMPONENTS>;
 
 void LoadMap([[maybe_unused]] Engine& engine, [[maybe_unused]] const std::string& path,

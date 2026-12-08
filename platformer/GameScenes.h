@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -13,9 +14,12 @@
 #include "CollisionLateSystem.h"
 #include "CollisionSystem.h"
 #include "GravitySystem.h"
+#include "GravityControlSystem.h"
 #include "InputComponent.h"
 #include "InputSystem.h"
 #include "MovementSystem.h"
+#include "OutOfBoundsSystem.h"
+#include "PhysicsComponent.h"
 #include "PixelFont.h"
 #include "Scene.h"
 #include "SpawnSystem.h"
@@ -27,10 +31,15 @@ namespace RollingGame {
     ECSEngine::CollisionComponent, ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, \
     ECSEngine::CameraComponent, ECSEngine::CameraFollower, ECSEngine::InputComponent, \
     ECSEngine::GravityComponent, ECSEngine::CameraShake, ECSEngine::ScoreComponent, \
-    ECSEngine::RespawnComponent
+    ECSEngine::RespawnComponent, ECSEngine::PhysicsComponent
 
 using GameEngineView = ECSEngine::EngineView<ROLLING_GAME_COMPONENTS>;
 using GameSceneView = ECSEngine::SceneView<ROLLING_GAME_COMPONENTS>;
+
+// Placeholder level bound: once the ball's top-left falls past this world y it
+// is below the stage and returns to its spawn. Real levels should supply their
+// own bound when the map loader is added.
+constexpr float kPreviewOutOfBoundsY = 520.0f;
 
 extern std::string gResourcePath;
 
@@ -61,6 +70,33 @@ inline void AddInputEntity(const std::shared_ptr<GameSceneView>& scene) {
     entities.AddComponent(id, ECSEngine::InputComponent(id));
 }
 
+inline void AddGravityInputEntity(const std::shared_ptr<GameSceneView>& scene) {
+    auto& entities = scene->GetEntityManager();
+    const auto id = entities.CreateEntity("player");
+    const ECSEngine::Point2D start(-246.0f, 163.0f);
+    entities.AddComponent(id, ECSEngine::InputComponent(id));
+    entities.AddComponent(id, ECSEngine::LocationComponent{start});
+    entities.AddComponent(id, ECSEngine::MovementComponent{ECSEngine::Point2D()});
+    entities.AddComponent(id, ECSEngine::GravityComponent(
+        ECSEngine::Point2D(0.0f, ECSEngine::kDefaultGravityMagnitude)));
+    ECSEngine::CollisionComponent ballCollision{};
+    ballCollision.collisionBox = ECSEngine::Rect(0.0f, 0.0f, 118.0f, 118.0f);
+    ballCollision.previousCollisionBox = ballCollision.collisionBox + start;
+    ballCollision.shape = ECSEngine::CollisionShape::Circle;
+    ballCollision.circleRadius = 59.0f;
+    entities.AddComponent(id, ballCollision);
+    entities.AddComponent(id, ECSEngine::PhysicsComponent{});
+    entities.AddComponent(id, ECSEngine::RespawnComponent{start});
+
+    const auto platform = entities.CreateEntity("PreviewPlatform");
+    entities.AddComponent(platform, ECSEngine::LocationComponent{ECSEngine::Point2D()});
+    ECSEngine::CollisionComponent platformCollision{};
+    platformCollision.staticEntity = 1;
+    platformCollision.collisionBox = ECSEngine::Rect(-360.0f, 281.0f, 720.0f, 22.0f);
+    platformCollision.previousCollisionBox = platformCollision.collisionBox;
+    entities.AddComponent(platform, platformCollision);
+}
+
 inline ECSEngine::InputComponent* FindInput(GameSceneView* scene) {
     auto& entities = scene->GetEntityManager();
     for (auto it = entities.begin(); it != entities.end(); ++it) {
@@ -70,6 +106,40 @@ inline ECSEngine::InputComponent* FindInput(GameSceneView* scene) {
             return &entities.GetComponent<ECSEngine::InputComponent>(id);
     }
     return nullptr;
+}
+
+inline float CurrentGravityAngle(GameSceneView* scene) {
+    auto& entities = scene->GetEntityManager();
+    for (auto it = entities.begin(); it != entities.end(); ++it) {
+        if (!it->IsValid()) continue;
+        const auto id = it->GetID();
+        if (!entities.HasComponent<ECSEngine::GravityComponent>(id)) continue;
+        const auto& acceleration = entities.GetComponent<ECSEngine::GravityComponent>(id).acceleration;
+        return std::atan2(acceleration.x, acceleration.y);
+    }
+    return 0.0f;
+}
+
+inline ECSEngine::Point2D CurrentBallLocation(GameSceneView* scene) {
+    auto& entities = scene->GetEntityManager();
+    for (auto it = entities.begin(); it != entities.end(); ++it) {
+        if (!it->IsValid() || it->GetName() != "player") continue;
+        const auto id = it->GetID();
+        if (entities.HasComponent<ECSEngine::LocationComponent>(id))
+            return entities.GetComponent<ECSEngine::LocationComponent>(id).loc;
+    }
+    return {-246.0f, 163.0f};
+}
+
+inline float CurrentBallRotation(GameSceneView* scene) {
+    auto& entities = scene->GetEntityManager();
+    for (auto it = entities.begin(); it != entities.end(); ++it) {
+        if (!it->IsValid() || it->GetName() != "player") continue;
+        const auto id = it->GetID();
+        if (entities.HasComponent<ECSEngine::PhysicsComponent>(id))
+            return entities.GetComponent<ECSEngine::PhysicsComponent>(id).rotation;
+    }
+    return 0.0f;
 }
 
 inline void FillRect(sf::RenderWindow& window, sf::FloatRect rectangle, sf::Color color,
@@ -176,8 +246,27 @@ inline void RegisterCourseShaders(const std::shared_ptr<GameSceneView>& scene) {
     shaders.RegisterShader(AssetPath("shaders/pulse.frag"), "pulse");
 }
 
+inline void RegisterSoundIfAvailable(ECSEngine::SoundManager& sounds,
+                                     const std::string& asset, const std::string& name) {
+    const std::string path = AssetPath(asset);
+    std::error_code error;
+    if (!std::filesystem::exists(path, error) || error ||
+        std::filesystem::file_size(path, error) == 0 || error) {
+        return;
+    }
+    sounds.RegisterSound(path, name);
+}
+
+inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) {
+    auto& sounds = scene->GetSoundManager();
+    RegisterSoundIfAvailable(sounds, "midspeed.mp3", "midspeed");
+    RegisterSoundIfAvailable(sounds, "fastspeed.mp3", "fastspeed");
+    RegisterSoundIfAvailable(sounds, "levelfinish.mp3", "levelfinish");
+}
+
 inline void DrawLevelMock(sf::RenderWindow& window, ECSEngine::ShaderManager& shaders,
-                          float ballRotation, float glowTime) {
+                          ECSEngine::Point2D ballPosition, float ballRotation,
+                          float glowTime, float gravityAngle) {
     const float scale = UiScale(window);
     const float width = static_cast<float>(window.getSize().x);
     const float height = static_cast<float>(window.getSize().y);
@@ -199,8 +288,8 @@ inline void DrawLevelMock(sf::RenderWindow& window, ECSEngine::ShaderManager& sh
                       {520.0f * scale, 90.0f * scale}}, {48, 62, 78});
 
     sf::CircleShape ball(59.0f * scale);
-    const float ballLeft = centerX - 246.0f * scale;
-    const float ballTop = platformY - 118.0f * scale;
+    const float ballLeft = centerX + ballPosition.x * scale;
+    const float ballTop = centerY + (ballPosition.y - 128.0f) * scale;
     const float ballRadius = 59.0f * scale;
     ball.setPosition({ballLeft, ballTop});
     ball.setFillColor(sf::Color::White);
@@ -250,17 +339,33 @@ inline void DrawLevelMock(sf::RenderWindow& window, ECSEngine::ShaderManager& sh
     DrawPixelText(window, "GOAL", goalX, goalY - 57.0f * scale,
                   2.5f * scale, {255, 230, 173});
 
-    // Gravity-direction indicator from the design brief.
-    FillRect(window, {{72.0f * scale, 114.0f * scale},
-                      {5.0f * scale, 43.0f * scale}}, {130, 241, 229});
+    // Gravity direction follows the currently selected control angle.
+    const sf::Vector2f anchor(76.0f * scale, 114.0f * scale);
+    const sf::Vector2f direction(std::sin(gravityAngle), std::cos(gravityAngle));
+    const sf::Vector2f perpendicular(direction.y, -direction.x);
+    const sf::Vector2f shaftEnd = anchor + direction * (38.0f * scale);
+    sf::ConvexShape shaft(4);
+    shaft.setPoint(0, anchor + perpendicular * (2.5f * scale));
+    shaft.setPoint(1, anchor - perpendicular * (2.5f * scale));
+    shaft.setPoint(2, shaftEnd - perpendicular * (2.5f * scale));
+    shaft.setPoint(3, shaftEnd + perpendicular * (2.5f * scale));
+    shaft.setFillColor({130, 241, 229});
+    window.draw(shaft);
+    const sf::Vector2f tip = anchor + direction * (55.0f * scale);
+    const sf::Vector2f headBase = anchor + direction * (37.0f * scale);
     sf::ConvexShape arrow(3);
-    arrow.setPoint(0, {0.0f, 0.0f});
-    arrow.setPoint(1, {18.0f * scale, 0.0f});
-    arrow.setPoint(2, {9.0f * scale, 17.0f * scale});
-    arrow.setPosition({66.0f * scale, 151.0f * scale});
+    arrow.setPoint(0, tip);
+    arrow.setPoint(1, headBase + perpendicular * (10.0f * scale));
+    arrow.setPoint(2, headBase - perpendicular * (10.0f * scale));
     arrow.setFillColor({130, 241, 229});
     window.draw(arrow);
-    DrawPixelText(window, "GRAVITY: DOWN", 157.0f * scale,
+
+    const float angleMagnitude = std::abs(gravityAngle);
+    const std::string directionLabel = angleMagnitude < 0.01f
+        ? "DOWN"
+        : (gravityAngle < 0.0f ? "LEFT " : "RIGHT ") +
+          std::string(angleMagnitude > 0.392699082f ? "HARD" : "SLIGHT");
+    DrawPixelText(window, "GRAVITY: " + directionLabel, 173.0f * scale,
                   179.0f * scale, 2.5f * scale, {202, 232, 234});
 
     FillRect(window, {{centerX - 290.0f * scale, centerY - 27.0f * scale},
@@ -271,9 +376,9 @@ inline void DrawLevelMock(sf::RenderWindow& window, ECSEngine::ShaderManager& sh
     DrawPixelText(window, "COURSE GEOMETRY IS BEING BUILT", centerX,
                   centerY + 26.0f * scale, 2.5f * scale, {222, 236, 241});
 
-    DrawPixelText(window, "PLANNED: ARROWS TILT GRAVITY", centerX,
+    DrawPixelText(window, "ARROWS: SLIGHT TILT", centerX,
                   height - 104.0f * scale, 3.0f * scale, {232, 246, 255});
-    DrawPixelText(window, "PLANNED: SPACE + ARROWS HARD TILT", centerX,
+    DrawPixelText(window, "SPACE + ARROWS: HARD TILT", centerX,
                   height - 70.0f * scale, 2.5f * scale, {186, 211, 224});
 }
 
@@ -312,7 +417,10 @@ inline void DrawPauseMenu(sf::RenderWindow& window, int selected) {
 }
 
 inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine);
-inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, float ballRotation);
+inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, float ballRotation,
+                                                     float gravityAngle,
+                                                     ECSEngine::Point2D ballPosition);
+inline void SyncBallAvatarPreview(GameSceneView* scene, ECSEngine::Point2D ballPosition);
 
 class MainMenuSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
@@ -356,25 +464,71 @@ public:
     }
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         const float time = mClock.getElapsedTime().asSeconds();
-        mBallRotation = time * 0.65f;
+        mBallRotation = CurrentBallRotation(scene);
+        mBallPosition = CurrentBallLocation(scene);
+        if (!mFinished && BallOverlapsGoal(scene)) {
+            mFinished = true;
+            if (scene->GetSoundManager().HasSound("levelfinish"))
+                scene->GetSoundManager().PlaySound("levelfinish");
+            auto& entities = scene->GetEntityManager();
+            for (auto it = entities.begin(); it != entities.end(); ++it) {
+                if (!it->IsValid() || it->GetName() != "player") continue;
+                const auto id = it->GetID();
+                if (entities.HasComponent<ECSEngine::MovementComponent>(id))
+                    entities.GetComponent<ECSEngine::MovementComponent>(id).velocity = {};
+            }
+        }
         if (auto* input = FindInput(scene)) {
             const bool escape = input->keydown[ECSEngine::Key::Escape] &&
                                 !input->lastKeydown[ECSEngine::Key::Escape];
-            if (escape) engine->AddScene(MakePauseScene(engine, mBallRotation));
+            if (escape) {
+                engine->AddScene(MakePauseScene(
+                    engine, mBallRotation, CurrentGravityAngle(scene), mBallPosition));
+            }
         }
         auto window = scene->GetWindowManager().GetWindow();
-        if (window) DrawLevelMock(*window, scene->GetShaderManager(), mBallRotation, time);
+        if (window) DrawLevelMock(*window, scene->GetShaderManager(), mBallPosition,
+                                  mBallRotation, time, CurrentGravityAngle(scene));
+        if (window && mFinished)
+            DrawPixelText(*window, "COURSE COMPLETE!", static_cast<float>(window->getSize().x) * 0.5f,
+                          static_cast<float>(window->getSize().y) * 0.5f - 82.0f * UiScale(*window),
+                          6.0f * UiScale(*window), {130, 241, 229});
         return ECSEngine::kContinue;
     }
 
 private:
+    static bool BallOverlapsGoal(GameSceneView* scene) {
+        auto& entities = scene->GetEntityManager();
+        for (auto it = entities.begin(); it != entities.end(); ++it) {
+            if (!it->IsValid() || it->GetName() != "player") continue;
+            const auto id = it->GetID();
+            if (!entities.HasComponent<ECSEngine::LocationComponent>(id)) return false;
+            const auto& location = entities.GetComponent<ECSEngine::LocationComponent>(id).loc;
+            constexpr float radius = 59.0f;
+            constexpr float goalLeft = 311.0f;
+            constexpr float goalTop = 239.0f;
+            constexpr float goalRight = 347.0f;
+            constexpr float goalBottom = 284.0f;
+            const ECSEngine::Point2D center(location.x + radius, location.y + radius);
+            const float closestX = std::clamp(center.x, goalLeft, goalRight);
+            const float closestY = std::clamp(center.y, goalTop, goalBottom);
+            const float dx = center.x - closestX;
+            const float dy = center.y - closestY;
+            return dx * dx + dy * dy <= radius * radius;
+        }
+        return false;
+    }
+
     sf::Clock mClock;
     float mBallRotation = 0.0f;
+    ECSEngine::Point2D mBallPosition{-246.0f, 163.0f};
+    bool mFinished = false;
 };
 
 class PauseMenuSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
-    explicit PauseMenuSystem(float ballRotation) : mBallRotation(ballRotation) {}
+    PauseMenuSystem(float ballRotation, float gravityAngle, ECSEngine::Point2D ballPosition)
+        : mBallRotation(ballRotation), mGravityAngle(gravityAngle), mBallPosition(ballPosition) {}
 
     const std::string& GetName() const override {
         static const std::string name("PauseMenuSystem");
@@ -411,8 +565,8 @@ public:
         }
         auto window = scene->GetWindowManager().GetWindow();
         if (window) {
-            DrawLevelMock(*window, scene->GetShaderManager(), mBallRotation,
-                          mClock.getElapsedTime().asSeconds());
+            DrawLevelMock(*window, scene->GetShaderManager(), mBallPosition, mBallRotation,
+                          mClock.getElapsedTime().asSeconds(), mGravityAngle);
             DrawPauseMenu(*window, mSelected);
         }
         return ECSEngine::kContinue;
@@ -421,23 +575,21 @@ public:
 private:
     sf::Clock mClock;
     float mBallRotation;
+    float mGravityAngle;
+    ECSEngine::Point2D mBallPosition;
     int mSelected = 0;
 };
 
-inline void AddBallAvatarPreview(const std::shared_ptr<GameSceneView>& scene) {
+inline void AddBallAvatarPreview(const std::shared_ptr<GameSceneView>& scene,
+                                ECSEngine::Point2D ballPosition = {-246.0f, 163.0f}) {
     auto& sprites = scene->GetSpriteManager();
     const auto idle = sprites.RegisterTexture(
         AssetPath("spritesheet-characters-default.png"), ECSEngine::Rect(0, 0, 128, 128));
     const auto walk = sprites.RegisterTexture(
         AssetPath("spritesheet-characters-default.png"), ECSEngine::Rect(128, 0, 128, 128));
-    const auto windowSize = scene->GetWindowManager().GetWindow()->getSize();
-    const auto worldCenter = scene->GetWindowManager().GetWorldCenter();
-    const float playerScreenX = static_cast<float>(windowSize.x) * 0.5f - 228.0f;
-    const float playerScreenY = static_cast<float>(windowSize.y) * 0.5f + 53.0f;
     const auto player = scene->GetEntityManager().CreateEntity("BallAvatarPreview");
     scene->GetEntityManager().AddComponent(player, ECSEngine::LocationComponent{
-        {playerScreenX - static_cast<float>(windowSize.x) * 0.5f + worldCenter.x,
-         playerScreenY - static_cast<float>(windowSize.y) * 0.5f + worldCenter.y}});
+        ballPosition + ECSEngine::Point2D(18.0f, 18.0f)});
     ECSEngine::SpriteComponent avatar;
     avatar.textureID = idle;
     avatar.bounds = ECSEngine::Rect(0.0f, 0.0f, 82.0f, 82.0f);
@@ -448,16 +600,56 @@ inline void AddBallAvatarPreview(const std::shared_ptr<GameSceneView>& scene) {
     scene->GetEntityManager().AddComponent(player, std::move(avatar));
 }
 
+inline void SyncBallAvatarPreview(GameSceneView* scene, ECSEngine::Point2D ballPosition) {
+    auto& entities = scene->GetEntityManager();
+    for (auto it = entities.begin(); it != entities.end(); ++it) {
+        if (!it->IsValid() || it->GetName() != "BallAvatarPreview") continue;
+        const auto id = it->GetID();
+        if (entities.HasComponent<ECSEngine::LocationComponent>(id)) {
+            entities.GetComponent<ECSEngine::LocationComponent>(id).loc =
+                ballPosition + ECSEngine::Point2D(18.0f, 18.0f);
+        }
+    }
+}
+
+class BallAvatarFollowSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
+public:
+    const std::string& GetName() const override {
+        static const std::string name("BallAvatarFollowSystem");
+        return name;
+    }
+    ECSEngine::tSystemReturn Run(GameEngineView*, GameSceneView* scene) override {
+        auto& entities = scene->GetEntityManager();
+        ECSEngine::Point2D ballPosition;
+        bool foundBall = false;
+        for (auto it = entities.begin(); it != entities.end(); ++it) {
+            if (!it->IsValid() || it->GetName() != "player") continue;
+            const auto id = it->GetID();
+            if (!entities.HasComponent<ECSEngine::LocationComponent>(id)) continue;
+            ballPosition = entities.GetComponent<ECSEngine::LocationComponent>(id).loc;
+            foundBall = true;
+            break;
+        }
+        if (foundBall) SyncBallAvatarPreview(scene, ballPosition);
+        return ECSEngine::kContinue;
+    }
+};
+
 inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine) {
     auto scene = engine->MakeScene();
     DrawSkyBackdrop(scene);
     RegisterCourseShaders(scene);
-    AddInputEntity(scene);
+    RegisterGameplaySounds(scene);
+    AddGravityInputEntity(scene);
     auto& systems = scene->GetSystemManager();
     systems.AddSystem(std::make_unique<ECSEngine::CollisionLateSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::GravityControlSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::GravitySystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::MovementSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::CollisionSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<ECSEngine::OutOfBoundsSystem<ROLLING_GAME_COMPONENTS>>(
+        kPreviewOutOfBoundsY));
+    systems.AddSystem(std::make_unique<BallAvatarFollowSystem>());
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<LevelPlaceholderSystem>());
@@ -465,14 +657,17 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine) {
     return scene;
 }
 
-inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, float ballRotation) {
+inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, float ballRotation,
+                                                     float gravityAngle,
+                                                     ECSEngine::Point2D ballPosition) {
     auto scene = engine->MakeScene();
     DrawSkyBackdrop(scene);
     RegisterCourseShaders(scene);
     AddInputEntity(scene);
     scene->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
-    scene->GetSystemManager().AddSystem(std::make_unique<PauseMenuSystem>(ballRotation));
-    AddBallAvatarPreview(scene);
+    scene->GetSystemManager().AddSystem(std::make_unique<PauseMenuSystem>(
+        ballRotation, gravityAngle, ballPosition));
+    AddBallAvatarPreview(scene, ballPosition);
     return scene;
 }
 

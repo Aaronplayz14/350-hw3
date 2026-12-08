@@ -40,6 +40,7 @@ set(ECS_COMPONENT_FILES
     LocationComponent.h
     MovementComponent.h
     GravityComponent.h
+    PhysicsComponent.h
     RespawnComponent.h
     ScoreComponent.h
     SpawnComponent.h
@@ -55,7 +56,9 @@ set(ECS_SYSTEM_FILES
     SpawnSystem.h
     MovementSystem.h
     GravitySystem.h
+    GravityControlSystem.h
     InputSystem.h
+    OutOfBoundsSystem.h
 )
 
 set(ECS_MANAGER_FILES

@@ -1,3 +1,5 @@
+#pragma once
+
 // Named scancode table used by
 // InputComponent and InputSystem. The integer values intentionally follow the
 // sf::Keyboard::Scancode ordering. Gameplay currently reads Key::Right,

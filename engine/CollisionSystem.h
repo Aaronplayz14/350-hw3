@@ -3,11 +3,13 @@
 #include "SystemComponents.h"
 
 #include "Scene.h"
+#include "PhysicsComponent.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -326,6 +328,13 @@ private:
         MovementComponent& dynamicMovement =
             entities.template GetComponent<MovementComponent>(dynamicID);
         const Rect staticBounds = WorldBounds(entities, staticID);
+        if (dynamicCollision.shape == CollisionShape::Circle &&
+            entities.template HasComponent<PhysicsComponent>(dynamicID)) {
+            ResolveBallCollision(engine, entities, dynamicID, staticID, dynamicCollision,
+                                 staticCollision, dynamicLocation, dynamicMovement,
+                                 staticBounds);
+            return;
+        }
         const CollisionSide side = DetermineSide(dynamicCollision, WorldBounds(entities, dynamicID),
                                                  staticBounds, overlap, previousFlags);
 
@@ -380,6 +389,154 @@ private:
         if (isPlayer && impactSpeed > 3.0F && !HadContactOnSide(previousFlags, side)) {
             TriggerScreenShake(entities, side, impactSpeed);
         }
+    }
+
+    static Point2D ClosestPointOnSegment(const Point2D& point, const Point2D& start,
+                                         const Point2D& end) {
+        const Point2D edge = end - start;
+        const float lengthSquared = edge.Dot(edge);
+        if (lengthSquared <= 0.0f) return start;
+        const float amount = std::clamp((point - start).Dot(edge) / lengthSquared, 0.0f, 1.0f);
+        return start + edge * amount;
+    }
+
+    static Point2D UnitVector(Point2D vector) {
+        const float length = std::sqrt(vector.Dot(vector));
+        if (length > 0.0f) vector /= length;
+        return vector;
+    }
+
+    static bool PointInsidePolygon(const Point2D& point, const Point2D* vertices,
+                                   std::size_t count) {
+        bool hasPositive = false;
+        bool hasNegative = false;
+        for (std::size_t i = 0; i < count; ++i) {
+            const Point2D edge = vertices[(i + 1) % count] - vertices[i];
+            const float side = edge.Cross(point - vertices[i]);
+            hasPositive = hasPositive || side > kSideEpsilon;
+            hasNegative = hasNegative || side < -kSideEpsilon;
+        }
+        return !(hasPositive && hasNegative);
+    }
+
+    static void ResolveBallCollision(EngineView<Components...>* engine,
+                                    EntityManager<Components...>& entities, EntityID ballID,
+                                    EntityID surfaceID, CollisionComponent& ballCollision,
+                                    const CollisionComponent& surfaceCollision,
+                                    LocationComponent& ballLocation,
+                                    MovementComponent& ballMovement,
+                                    const Rect& surfaceBounds) {
+        const float radius = ballCollision.circleRadius > 0.0f
+                                 ? ballCollision.circleRadius
+                                 : std::min(ballCollision.collisionBox.width,
+                                            ballCollision.collisionBox.height) * 0.5f;
+        Point2D center(ballLocation.loc.x + ballCollision.collisionBox.topLeft.x + radius,
+                       ballLocation.loc.y + ballCollision.collisionBox.topLeft.y + radius);
+        Point2D normal;
+        float penetration = 0.0f;
+
+        if (surfaceCollision.shape == CollisionShape::Circle) {
+            const float surfaceRadius = surfaceCollision.circleRadius > 0.0f
+                ? surfaceCollision.circleRadius
+                : std::min(surfaceBounds.width, surfaceBounds.height) * 0.5f;
+            const Point2D surfaceCenter(surfaceBounds.topLeft.x + surfaceBounds.width * 0.5f,
+                                        surfaceBounds.topLeft.y + surfaceBounds.height * 0.5f);
+            const Point2D difference = center - surfaceCenter;
+            const float distance = std::sqrt(difference.Dot(difference));
+            penetration = radius + surfaceRadius - distance;
+            if (penetration <= 0.0f) return;
+            normal = distance > kSideEpsilon ? UnitVector(difference) : Point2D(0.0f, -1.0f);
+        } else {
+            std::array<Point2D, 4> vertices{};
+            std::size_t count = 4;
+            if (surfaceCollision.shape == CollisionShape::Triangle) {
+                count = 3;
+                for (std::size_t i = 0; i < count; ++i) {
+                    vertices[i] = surfaceCollision.triangleVertices[i] +
+                                  entities.template GetComponent<LocationComponent>(surfaceID).loc;
+                }
+            } else {
+                vertices[0] = surfaceBounds.topLeft;
+                vertices[1] = Point2D(surfaceBounds.topLeft.x + surfaceBounds.width,
+                                      surfaceBounds.topLeft.y);
+                vertices[2] = Point2D(surfaceBounds.topLeft.x + surfaceBounds.width,
+                                      surfaceBounds.topLeft.y + surfaceBounds.height);
+                vertices[3] = Point2D(surfaceBounds.topLeft.x,
+                                      surfaceBounds.topLeft.y + surfaceBounds.height);
+            }
+
+            float nearestDistanceSquared = std::numeric_limits<float>::max();
+            Point2D closest;
+            Point2D edgeNormal;
+            for (std::size_t i = 0; i < count; ++i) {
+                const Point2D start = vertices[i];
+                const Point2D end = vertices[(i + 1) % count];
+                const Point2D point = ClosestPointOnSegment(center, start, end);
+                const Point2D difference = center - point;
+                const float distanceSquared = difference.Dot(difference);
+                if (distanceSquared < nearestDistanceSquared) {
+                    nearestDistanceSquared = distanceSquared;
+                    closest = point;
+                    const Point2D edge = end - start;
+                    const float edgeLength = std::sqrt(edge.Dot(edge));
+                    edgeNormal = edgeLength > 0.0f
+                        ? Point2D(edge.y / edgeLength, -edge.x / edgeLength)
+                        : Point2D(0.0f, -1.0f);
+                    Point2D centroid;
+                    for (std::size_t vertex = 0; vertex < count; ++vertex)
+                        centroid += vertices[vertex];
+                    centroid /= static_cast<float>(count);
+                    const Point2D midpoint = (start + end) * 0.5f;
+                    if (edgeNormal.Dot(centroid - midpoint) > 0.0f) edgeNormal *= -1.0f;
+                }
+            }
+
+            const float distance = std::sqrt(nearestDistanceSquared);
+            const bool inside = PointInsidePolygon(center, vertices.data(), count);
+            if (!inside && distance >= radius) return;
+            normal = inside ? edgeNormal : (distance > kSideEpsilon
+                ? UnitVector(center - closest) : edgeNormal);
+            penetration = inside ? radius + distance : radius - distance;
+        }
+
+        const float incomingNormalSpeed = std::max(0.0f, -ballMovement.velocity.Dot(normal));
+        PhysicsComponent& physics = entities.template GetComponent<PhysicsComponent>(ballID);
+        if (physics.impactSoundCooldownFrames == 0) {
+            if (incomingNormalSpeed >= 22.0f) {
+                PlaySoundIfPresent(engine, "fastspeed");
+                physics.impactSoundCooldownFrames = 6;
+            } else if (incomingNormalSpeed >= 8.0f) {
+                PlaySoundIfPresent(engine, "midspeed");
+                physics.impactSoundCooldownFrames = 6;
+            }
+        }
+
+        const Entity* ballEntity = entities.GetEntity(ballID);
+        const bool isPlayer = ballEntity != nullptr && ballEntity->GetName() == "player";
+        if (isPlayer && surfaceCollision.doesDamage) {
+            RespawnPlayer(entities, ballID);
+            return;
+        }
+
+        ballLocation.loc += normal * penetration;
+        const float normalSpeed = ballMovement.velocity.Dot(normal);
+        if (normalSpeed < 0.0f) {
+            if (std::fabs(normalSpeed) < 1.0f) {
+                ballMovement.velocity -= normal * normalSpeed;
+            } else {
+                const float restitution = std::clamp(physics.restitution, 0.0f, 1.0f);
+                ballMovement.velocity -= normal * ((1.0f + restitution) * normalSpeed);
+            }
+        }
+        const float remainingNormalSpeed = ballMovement.velocity.Dot(normal);
+        const Point2D tangent = ballMovement.velocity - normal * remainingNormalSpeed;
+        const float friction = std::clamp(physics.surfaceFriction, 0.0f, 1.0f);
+        ballMovement.velocity -= tangent * (1.0f - friction);
+
+        if (normal.y < -0.5f) ballCollision.onGround = 1;
+        if (normal.y > 0.5f) ballCollision.onCeiling = 1;
+        if (normal.x < -0.5f) ballCollision.onRightWall = 1;
+        if (normal.x > 0.5f) ballCollision.onLeftWall = 1;
     }
 
     static bool HadContactOnSide(const PreviousFlags& flags, CollisionSide side) {

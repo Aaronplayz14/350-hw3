@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <bitset>
 #include <unordered_map>
 
@@ -9,6 +10,8 @@
 #include <SFML/Graphics/Texture.hpp>
 
 namespace ECSEngine {
+
+enum class CollisionShape { Rectangle, Circle, Triangle };
 
 /// @brief Contact flags from the latest collision pass, static/damage tags,
 /// and collision bounds. collisionBox is entity-relative; previousCollisionBox
@@ -24,6 +27,9 @@ struct CollisionComponent {
     uint8_t resting : 1;        // Fully settled after floor collision resolution
     Rect collisionBox;          // The bounding box for collision detection
     Rect previousCollisionBox;  // The previous bounding box for collision detection
+    CollisionShape shape = CollisionShape::Rectangle;
+    float circleRadius = 0.0f;
+    std::array<Point2D, 3> triangleVertices{}; // Entity-relative triangle vertices
 };
 
 //-----------------------------------------------------------------------
@@ -57,6 +63,31 @@ inline CollisionComponent MakeMapCollision(char symbol, const Rect& bounds,
         collision.collisionBox = Rect(left, top, right - left, bottom - top);
     }
     collision.previousCollisionBox = collision.collisionBox;
+    return collision;
+}
+
+inline CollisionComponent MakeCircleCollision(float radius, bool isStatic = true,
+                                              bool doesDamage = false) {
+    CollisionComponent collision{};
+    collision.staticEntity = isStatic;
+    collision.doesDamage = doesDamage;
+    collision.shape = CollisionShape::Circle;
+    collision.circleRadius = radius;
+    collision.collisionBox = Rect(0.0f, 0.0f, radius * 2.0f, radius * 2.0f);
+    collision.previousCollisionBox = collision.collisionBox;
+    return collision;
+}
+
+inline CollisionComponent MakeTriangleCollision(const Rect& bounds,
+                                                const std::array<Point2D, 3>& vertices,
+                                                bool doesDamage = false) {
+    CollisionComponent collision{};
+    collision.staticEntity = 1;
+    collision.doesDamage = doesDamage;
+    collision.shape = CollisionShape::Triangle;
+    collision.collisionBox = bounds;
+    collision.previousCollisionBox = bounds;
+    collision.triangleVertices = vertices;
     return collision;
 }
 
