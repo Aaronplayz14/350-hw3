@@ -583,13 +583,13 @@ inline void DrawAllCoursesCompletePrompt(sf::RenderWindow& window) {
     const float scale = UiScale(window);
     const float centerX = static_cast<float>(window.getSize().x) * 0.5f;
     const float centerY = static_cast<float>(window.getSize().y) * 0.5f;
-    FillRect(window, {{centerX - 270.0f * scale, centerY + 211.0f * scale},
-                      {540.0f * scale, 62.0f * scale}},
+    FillRect(window, {{centerX - 270.0f * scale, centerY + 232.0f * scale},
+                      {540.0f * scale, 66.0f * scale}},
              {6, 24, 39, 250}, {130, 241, 229}, 2.0f * scale);
     DrawPixelText(window, "ALL COURSES COMPLETE!", centerX,
-                  centerY + 219.0f * scale, 3.0f * scale, {255, 205, 113});
+                  centerY + 239.0f * scale, 3.0f * scale, {255, 205, 113});
     DrawPixelText(window, "E ENDING   ENTER RETRIES", centerX,
-                  centerY + 241.0f * scale, 2.5f * scale, {130, 241, 229});
+                  centerY + 263.0f * scale, 2.5f * scale, {130, 241, 229});
 }
 
 inline void RegisterCourseShaders(const std::shared_ptr<GameSceneView>& scene) {

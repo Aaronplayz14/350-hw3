@@ -30,7 +30,9 @@ directly for map inspection:
 ./build/platformer/platformer -path ./build/assets -level
 ```
 
-Pass `-ending` to preview the ending screen directly:
+Pass `-ending` to preview the ending screen. In this preview, all courses are
+marked complete; press Enter to return to course select and see its completion
+prompt:
 
 ```sh
 ./build/platformer/platformer -path ./build/assets -ending
