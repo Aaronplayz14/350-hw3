@@ -46,6 +46,7 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     if (previewEnding) {
+        RollingGame::gCompletedCourses.fill(true);
         engine.AddScene(RollingGame::MakeCourseSelectScene(&engine, false));
         engine.AddScene(RollingGame::MakeEndingScene(&engine));
         engine.Run();
