@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -65,6 +67,7 @@ inline constexpr std::array kPlayableCourses = {
     CourseInfo{"course_08.map", ""},
     CourseInfo{"course_09.map", ""}
 };
+inline std::array<bool, kPlayableCourses.size()> gCompletedCourses{};
 
 inline std::string CourseNumber(int courseIndex) {
     const int number = courseIndex + 1;
@@ -245,6 +248,16 @@ struct CourseGoal {
     ECSEngine::Rect trigger;
     ECSEngine::SpriteID sprite;
 };
+
+inline bool BallOverlapsGoal(const ECSEngine::Point2D& location,
+                             const ECSEngine::Rect& goal) {
+    const ECSEngine::Point2D center = location + kBallRadius;
+    const float closestX = std::clamp(center.x, goal.topLeft.x, goal.topLeft.x + goal.width);
+    const float closestY = std::clamp(center.y, goal.topLeft.y, goal.topLeft.y + goal.height);
+    const float dx = center.x - closestX;
+    const float dy = center.y - closestY;
+    return dx * dx + dy * dy <= kBallRadius * kBallRadius;
+}
 
 inline CourseGoal RegisterCourseGoal(GameSceneView& scene, const CourseMap& course) {
     const auto& flag = course.dictionary.at('F');
@@ -432,69 +445,65 @@ inline void DrawSkyBackdrop(const std::shared_ptr<GameSceneView>& scene,
     auto window = scene->GetWindowManager().GetWindow();
     scene->GetWindowManager().SetWorldCenter(cameraPosition);
 
-    constexpr float segmentWidth = 768.0f;
-    constexpr float tileHeight = 256.0f;
-    constexpr float backgroundParallax = 0.25f;
+    // The art is authored as 256x256 tiles. Keep that native size at 1:1
+    // zoom instead of stretching it to 768-pixel segments, which was causing
+    // the blocky background.
     const float worldScale = scene->GetWindowManager().GetWorldScale();
+    const float tileSize = 256.0f * worldScale;
     const Point2D viewSize(static_cast<float>(window->getSize().x) * worldScale,
                            static_cast<float>(window->getSize().y) * worldScale);
     const Point2D halfView = viewSize * 0.5f;
     const Point2D mapBottomRight = worldOrigin + worldSize;
 
-    // All background bands share one parallax rate. Compute their coverage
-    // from the part of the camera range that remains visible at that rate.
-    const Point2D backgroundCameraMin = cameraPosition +
-        (cameraMin - cameraPosition) * backgroundParallax;
-    const Point2D backgroundCameraMax = cameraPosition +
-        (cameraMax - cameraPosition) * backgroundParallax;
-    const float left = std::floor(std::min(worldOrigin.x,
-        backgroundCameraMin.x - halfView.x) / segmentWidth) * segmentWidth - segmentWidth;
-    const float right = std::ceil(std::max(mapBottomRight.x,
-        backgroundCameraMax.x + halfView.x) / segmentWidth) * segmentWidth + segmentWidth;
-    const std::size_t columns = std::max<std::size_t>(1, static_cast<std::size_t>(
-        std::ceil((right - left) / segmentWidth)));
-    const float skyY = std::floor(worldOrigin.y / tileHeight) * tileHeight;
-    const float skyEndY = skyY + tileHeight;
-    const float groundStartY = std::ceil(mapBottomRight.y / tileHeight) * tileHeight;
-    const float hillsHeight = std::max(tileHeight, groundStartY - skyEndY);
-    const float neededBottom = std::max(mapBottomRight.y,
-        backgroundCameraMax.y + halfView.y);
-    const float groundHeight = std::max(tileHeight,
-        std::ceil(std::max(0.0f, neededBottom - groundStartY) / tileHeight) * tileHeight);
+    // Ease each band at a different horizontal rate for depth. Vertical
+    // parallax is disabled so the sky/hills/ground bands stay pinned to the
+    // screen and never slide apart while the camera moves up or down.
+    constexpr float skyParallax = 0.08f;
+    constexpr float hillsParallax = 0.16f;
+    constexpr float groundParallax = 0.28f;
+    const float skyY = cameraPosition.y - halfView.y;
+    const float hillsY = skyY + tileSize;
+    const float groundY = hillsY + tileSize;
+    const float groundHeight = std::max(tileSize, viewSize.y - 2.0f * tileSize);
 
-    // Keep one sky band, one enlarged hills band, and a green fill below the
-    // level. Wide segments reduce visible repetition without changing the art.
-    for (std::size_t column = 0; column < columns; ++column) {
-        const float x = left + static_cast<float>(column) * segmentWidth;
+    auto addLayer = [&](float parallax, int layer, float y, float height,
+                        auto textureForColumn) {
+        const Point2D backgroundCameraMin = cameraPosition +
+            (cameraMin - cameraPosition) * parallax;
+        const Point2D backgroundCameraMax = cameraPosition +
+            (cameraMax - cameraPosition) * parallax;
+        const float left = std::min(worldOrigin.x,
+            backgroundCameraMin.x - halfView.x);
+        const float right = std::max(mapBottomRight.x,
+            backgroundCameraMax.x + halfView.x);
+        const long firstColumn = static_cast<long>(std::floor(left / tileSize)) - 1;
+        const long lastColumn = static_cast<long>(std::ceil(right / tileSize)) + 1;
 
-        const EntityID sky = entities.CreateEntity("ParallaxBackground");
-        entities.AddComponent(sky, LocationComponent{Point2D(x, skyY)});
-        SpriteComponent skySprite;
-        skySprite.textureID = atlas.Get("background.sky_clouds");
-        skySprite.bounds = Rect(0.0f, 0.0f, segmentWidth, tileHeight);
-        skySprite.layer = 0;
-        skySprite.parallaxFactor = backgroundParallax;
-        entities.AddComponent(sky, std::move(skySprite));
+        for (long column = firstColumn; column <= lastColumn; ++column) {
+            const float x = static_cast<float>(column) * tileSize;
+            const EntityID id = entities.CreateEntity("ParallaxBackground");
+            entities.AddComponent(id, LocationComponent{Point2D(x, y)});
+            SpriteComponent sprite;
+            sprite.textureID = textureForColumn(column);
+            sprite.bounds = Rect(0.0f, 0.0f, tileSize, height);
+            sprite.layer = layer;
+            sprite.parallaxFactor = parallax;
+            sprite.parallaxFactorY = 0.0f;
+            entities.AddComponent(id, std::move(sprite));
+        }
+    };
 
-        const EntityID hills = entities.CreateEntity("ParallaxBackground");
-        entities.AddComponent(hills, LocationComponent{Point2D(x, skyEndY)});
-        SpriteComponent hillsSprite;
-        hillsSprite.textureID = column % 2 == 0 ? atlas.Get("background.grass_hills")
-                                                : atlas.Get("background.grass_hills_trees");
-        hillsSprite.bounds = Rect(0.0f, 0.0f, segmentWidth, hillsHeight);
-        hillsSprite.layer = 1;
-        hillsSprite.parallaxFactor = backgroundParallax;
-        entities.AddComponent(hills, std::move(hillsSprite));
-
-        const EntityID ground = entities.CreateEntity("ParallaxBackground");
-        entities.AddComponent(ground, LocationComponent{Point2D(x, groundStartY)});
-        SpriteComponent groundSprite;
-        groundSprite.textureID = atlas.Get("background.green_fill");
-        groundSprite.bounds = Rect(0.0f, 0.0f, segmentWidth, groundHeight);
-        groundSprite.layer = 2;
-        groundSprite.parallaxFactor = backgroundParallax;
-        entities.AddComponent(ground, std::move(groundSprite));
-    }
+    // Top: blue sky with clouds. Middle: hills. Bottom: solid green fill.
+    addLayer(skyParallax, 0, skyY, tileSize, [&](long) {
+        return atlas.Get("background.sky_clouds");
+    });
+    addLayer(hillsParallax, 1, hillsY, tileSize, [&](long column) {
+        return column % 2 == 0 ? atlas.Get("background.grass_hills")
+                               : atlas.Get("background.grass_hills_trees");
+    });
+    addLayer(groundParallax, 2, groundY, groundHeight, [&](long) {
+        return atlas.Get("background.green_fill");
+    });
 }
 
 /// Menu backdrop: one screen of background at the level's default framing.
@@ -510,6 +519,19 @@ inline void DrawSkyBackdrop(const std::shared_ptr<GameSceneView>& scene,
         static_cast<float>(window->getSize().y) * 0.5f * scale);
     DrawSkyBackdrop(scene, atlas, worldOrigin, worldSize, cameraPosition,
                     cameraPosition, cameraPosition);
+}
+
+inline void DrawTitleScreen(sf::RenderWindow& window) {
+    const float scale = UiScale(window);
+    const float centerX = static_cast<float>(window.getSize().x) * 0.5f;
+    const float centerY = static_cast<float>(window.getSize().y) * 0.5f;
+    const sf::Color outline(11, 35, 52);
+    DrawPixelText(window, "GRAVITY SHIFT", centerX, centerY - 116.0f * scale,
+                  11.0f * scale, {255, 204, 92}, outline);
+    DrawPixelText(window, "ROLL TILT REACH THE FLAG", centerX,
+                  centerY - 10.0f * scale, 4.0f * scale, {125, 239, 162}, outline);
+    DrawPixelText(window, "PRESS SPACE TO START", centerX,
+                  centerY + 146.0f * scale, 5.0f * scale, {255, 126, 112}, outline);
 }
 
 inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
@@ -534,6 +556,7 @@ inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
         const float y = centerY - 142.0f * scale + row * 125.0f * scale;
         const bool isSelected = course == selected;
         const bool isReady = course < static_cast<int>(kPlayableCourses.size());
+        const bool isComplete = isReady && gCompletedCourses[static_cast<std::size_t>(course)];
         FillRect(window, {{x, y}, {cardWidth * scale, cardHeight * scale}},
                  isSelected ? sf::Color(15, 50, 66, 255) : sf::Color(9, 27, 45, 245),
                  isSelected ? sf::Color(130, 241, 229) : sf::Color(37, 68, 88),
@@ -541,9 +564,12 @@ inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
         DrawPixelText(window, CourseNumber(course), x + cardWidth * scale * 0.5f,
                       y + 17.0f * scale, 7.0f * scale,
                       isReady ? sf::Color(255, 205, 113) : sf::Color(144, 166, 183));
-        DrawPixelText(window, isReady ? "READY" : "SOON", x + cardWidth * scale * 0.5f,
+        const std::string availability = !isReady ? "SOON" : (isComplete ? "COMPLETE" : "READY");
+        DrawPixelText(window, availability, x + cardWidth * scale * 0.5f,
                       y + 72.0f * scale, 3.0f * scale,
-                      isReady ? sf::Color(130, 241, 229) : sf::Color(117, 139, 154));
+                      isComplete ? sf::Color(255, 205, 113)
+                                 : (isReady ? sf::Color(130, 241, 229)
+                                            : sf::Color(117, 139, 154)));
     }
 
     std::string status = "COMING SOON";
@@ -734,7 +760,17 @@ public:
     ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
         auto window = scene->GetWindowManager().GetWindow();
         if (!window) return ECSEngine::kContinue;
-        if (auto* input = FindInput(scene)) {
+        auto* input = FindInput(scene);
+        if (mShowingTitle) {
+            if (input && input->keydown[ECSEngine::Key::Space] &&
+                !input->lastKeydown[ECSEngine::Key::Space]) {
+                mShowingTitle = false;
+            }
+            if (mShowingTitle) DrawTitleScreen(*window);
+            else DrawCourseSelect(*window, mSelected);
+            return ECSEngine::kContinue;
+        }
+        if (input) {
             const bool up = input->keydown[ECSEngine::Key::Up];
             const bool down = input->keydown[ECSEngine::Key::Down];
             const bool left = input->keydown[ECSEngine::Key::Left];
@@ -759,6 +795,130 @@ public:
 
 private:
     int mSelected = 0;
+    bool mShowingTitle = true;
+};
+
+/// A short, scene-owned confetti burst that starts when the player reaches the
+/// course flag. Particle positions and velocities are in world coordinates.
+class GoalConfettiSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
+public:
+    explicit GoalConfettiSystem(CourseGoal goal) : mGoal(goal) {}
+
+    const std::string& GetName() const override {
+        static const std::string name("GoalConfettiSystem");
+        return name;
+    }
+
+    ECSEngine::tSystemReturn Run(GameEngineView*, GameSceneView* scene) override {
+        const auto ballPosition = CurrentBallLocation(scene);
+        if (!mTriggered && BallOverlapsGoal(ballPosition, mGoal.trigger)) {
+            mTriggered = true;
+            SpawnBurst();
+        }
+
+        const float dt = std::clamp(mClock.restart().asSeconds(), 0.0f, 0.05f);
+        for (auto& particle : mParticles) {
+            if (particle.age >= particle.lifetime) continue;
+            particle.age += dt;
+            particle.velocity.y += kGravity * dt;
+            particle.position += particle.velocity * dt;
+            particle.rotation += particle.spin * dt;
+        }
+
+        DrawParticles(scene);
+        return ECSEngine::kContinue;
+    }
+
+private:
+    struct Particle {
+        ECSEngine::Point2D position;
+        ECSEngine::Point2D velocity;
+        sf::Color color;
+        float width = 12.0f;
+        float height = 6.0f;
+        float rotation = 0.0f;
+        float spin = 0.0f;
+        float age = 0.0f;
+        float lifetime = 2.4f;
+    };
+
+    void SpawnBurst() {
+        static constexpr std::array colors = {
+            sf::Color(255, 88, 116), sf::Color(255, 202, 74),
+            sf::Color(73, 218, 190), sf::Color(102, 164, 255),
+            sf::Color(192, 126, 255), sf::Color(255, 145, 67)
+        };
+        std::uniform_real_distribution<float> horizontal(-300.0f, 300.0f);
+        std::uniform_real_distribution<float> upward(-430.0f, -150.0f);
+        std::uniform_real_distribution<float> width(9.0f, 17.0f);
+        std::uniform_real_distribution<float> height(4.0f, 8.0f);
+        std::uniform_real_distribution<float> spin(-9.0f, 9.0f);
+        std::uniform_int_distribution<std::size_t> colorIndex(0, colors.size() - 1);
+
+        mParticles.reserve(kParticleCount);
+        for (std::size_t i = 0; i < kParticleCount; ++i) {
+            Particle particle;
+            particle.position = mGoal.center + ECSEngine::Point2D(0.0f, -28.0f);
+            particle.velocity = {horizontal(mRandom), upward(mRandom)};
+            particle.color = colors[colorIndex(mRandom)];
+            particle.width = width(mRandom);
+            particle.height = height(mRandom);
+            particle.rotation = horizontal(mRandom) * 0.01f;
+            particle.spin = spin(mRandom);
+            particle.lifetime = 1.9f + width(mRandom) * 0.035f;
+            mParticles.push_back(particle);
+        }
+    }
+
+    void DrawParticles(GameSceneView* scene) const {
+        auto window = scene->GetWindowManager().GetWindow();
+        if (!window || !mTriggered) return;
+
+        sf::VertexArray ribbons(sf::PrimitiveType::Triangles);
+        const auto& camera = scene->GetWindowManager();
+        for (const auto& particle : mParticles) {
+            if (particle.age >= particle.lifetime) continue;
+
+            sf::Color color = particle.color;
+            const float fadeStart = particle.lifetime - 0.45f;
+            if (particle.age > fadeStart) {
+                const float fade = std::clamp(
+                    (particle.lifetime - particle.age) / 0.45f, 0.0f, 1.0f);
+                color.a = static_cast<std::uint8_t>(255.0f * fade);
+            }
+
+            const auto center = camera.WorldToWindow(particle.position);
+            const float halfWidth = camera.WorldToWindow(particle.width) * 0.5f;
+            const float halfHeight = camera.WorldToWindow(particle.height) * 0.5f;
+            const float cosine = std::cos(particle.rotation);
+            const float sine = std::sin(particle.rotation);
+            const auto corner = [&](float x, float y) {
+                return sf::Vector2f(center.x + x * cosine - y * sine,
+                                    center.y + x * sine + y * cosine);
+            };
+            const auto topLeft = corner(-halfWidth, -halfHeight);
+            const auto topRight = corner(halfWidth, -halfHeight);
+            const auto bottomRight = corner(halfWidth, halfHeight);
+            const auto bottomLeft = corner(-halfWidth, halfHeight);
+            const std::size_t start = ribbons.getVertexCount();
+            ribbons.resize(start + 6);
+            ribbons[start + 0] = {topLeft, color};
+            ribbons[start + 1] = {topRight, color};
+            ribbons[start + 2] = {bottomRight, color};
+            ribbons[start + 3] = {topLeft, color};
+            ribbons[start + 4] = {bottomRight, color};
+            ribbons[start + 5] = {bottomLeft, color};
+        }
+        window->draw(ribbons);
+    }
+
+    static constexpr std::size_t kParticleCount = 72;
+    static constexpr float kGravity = 720.0f;
+    CourseGoal mGoal;
+    std::vector<Particle> mParticles;
+    std::mt19937 mRandom{0xC0FFEEu};
+    sf::Clock mClock;
+    bool mTriggered = false;
 };
 
 class CourseSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
@@ -778,6 +938,7 @@ public:
         const float gravityAngle = CurrentGravityAngle(scene);
         if (!mFinished && BallOverlapsGoal(ballPosition, mGoal.trigger)) {
             mFinished = true;
+            gCompletedCourses[static_cast<std::size_t>(mCourseIndex)] = true;
             mCompletionClock.restart();
             if (scene->GetSoundManager().HasSound("levelfinish")) {
                 mCompletionDuration = scene->GetSoundManager()
@@ -813,10 +974,13 @@ public:
                           6.0f * UiScale(*window), {255, 204, 92}, {11, 35, 52});
         if (mFinished) {
             const float elapsed = mCompletionClock.getElapsedTime().asSeconds();
-            bool fanfareFinished = elapsed >= std::max(1.25f, mCompletionDuration);
+            constexpr float celebrationMinimum = 2.6f;
+            bool fanfareFinished = elapsed >=
+                std::max({1.25f, mCompletionDuration, celebrationMinimum});
             if (scene->GetSoundManager().HasSound("levelfinish") && elapsed >= 0.25f) {
-                fanfareFinished = scene->GetSoundManager().GetSound("levelfinish").getStatus() ==
-                                   sf::SoundSource::Status::Stopped;
+                fanfareFinished = elapsed >= celebrationMinimum &&
+                    scene->GetSoundManager().GetSound("levelfinish").getStatus() ==
+                        sf::SoundSource::Status::Stopped;
             }
             if (fanfareFinished) engine->PopScene();
         }
@@ -824,15 +988,6 @@ public:
     }
 
 private:
-    static bool BallOverlapsGoal(const ECSEngine::Point2D& location, const ECSEngine::Rect& goal) {
-        const ECSEngine::Point2D center = location + kBallRadius;
-        const float closestX = std::clamp(center.x, goal.topLeft.x, goal.topLeft.x + goal.width);
-        const float closestY = std::clamp(center.y, goal.topLeft.y, goal.topLeft.y + goal.height);
-        const float dx = center.x - closestX;
-        const float dy = center.y - closestY;
-        return dx * dx + dy * dy <= kBallRadius * kBallRadius;
-    }
-
     sf::Clock mClock;
     int mCourseIndex;
     CourseMap mCourse;
@@ -1013,8 +1168,10 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
     auto course = LoadCourseMap(AssetPath(kPlayableCourses.at(courseIndex).mapFile));
     const bool hasSprings = std::any_of(course.terrain.begin(), course.terrain.end(),
         [](const CourseTile& tile) { return tile.symbol == 'S'; });
-    const float cameraScale = courseIndex == 1 ? 2.0f : 1.0f;
-    const bool clampCameraToCourse = courseIndex != 1;
+    // Keep every course at the same 1:1 zoom so the pixel art stays crisp and
+    // the player sees a consistent amount of the level.
+    constexpr float cameraScale = 1.0f;
+    constexpr bool clampCameraToCourse = true;
     // Keep the ball aligned with the bottom of the player marker's sprite.
     const auto start = course.playerMarker + ECSEngine::Point2D(
         0.0f, course.dictionary.at('P').source.height - 2.0f * kBallRadius);
@@ -1029,15 +1186,10 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
         static_cast<float>(course.columns) * course.tileSize.x,
         static_cast<float>(course.rows) * course.tileSize.y);
     const ECSEngine::Point2D cameraPosition = scene->GetWindowManager().GetWorldCenter();
-    ECSEngine::Point2D cameraMin = cameraPosition;
-    ECSEngine::Point2D cameraMax = cameraPosition;
-    if (!clampCameraToCourse) {
-        // The camera follows the ball, so it can sweep the whole map and fall
-        // a little past the bottom before the out-of-bounds reset triggers.
-        cameraMin = course.origin;
-        cameraMax = course.origin + mapSize +
-                    ECSEngine::Point2D(0.0f, kRespawnMargin + kBallRadius);
-    }
+    // Cover the whole course so the parallax backdrop stays filled while the
+    // camera scrolls horizontally.
+    const ECSEngine::Point2D cameraMin = course.origin;
+    const ECSEngine::Point2D cameraMax = course.origin + mapSize;
     DrawSkyBackdrop(scene, atlas, course.origin, mapSize, cameraPosition,
                     cameraMin, cameraMax);
     AddCourseTerrain(*scene, course, true);
@@ -1054,6 +1206,7 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
     systems.AddSystem(std::make_unique<BallAvatarFollowSystem>());
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<GoalConfettiSystem>(goal));
     systems.AddSystem(std::make_unique<CourseSystem>(
         courseIndex, std::move(course), goal, atlas.Get("control.gravity_arrow")));
     AddBallAvatarPreview(scene, atlas, start);

@@ -83,14 +83,17 @@ public:
             Rect bounds(worldTopLeft, sprite.bounds.width, sprite.bounds.height);
             Rect screen = bounds;
             if (sprite.worldSpace) {
-                if (sprite.parallaxFactor != 1.0f) {
+                if (sprite.parallaxFactor != 1.0f || sprite.parallaxFactorY != 1.0f) {
                     // WorldToWindow() subtracts the current camera again, so
                     // pre-compensate here. A factor of 1 follows the world
                     // normally; 0 stays fixed on screen; values between move
-                    // at proportionally slower speeds.
+                    // at proportionally slower speeds. X and Y are separate so
+                    // a backdrop can stay vertically pinned while easing
+                    // horizontally.
                     const Point2D cameraDisplacement = camera - mInitialCamera;
-                    const Point2D parallaxPosition = worldTopLeft +
-                        cameraDisplacement * (1.0f - sprite.parallaxFactor);
+                    const Point2D parallaxPosition = worldTopLeft + Point2D(
+                        cameraDisplacement.x * (1.0f - sprite.parallaxFactor),
+                        cameraDisplacement.y * (1.0f - sprite.parallaxFactorY));
                     screen.topLeft = windowManager.WorldToWindow(parallaxPosition);
                     screen.width = windowManager.WorldToWindow(bounds.width);
                     screen.height = windowManager.WorldToWindow(bounds.height);
