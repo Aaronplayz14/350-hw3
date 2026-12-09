@@ -29,6 +29,8 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_10.map"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/course_10.map" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/sprite_catalog.json"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/sprite_catalog.json" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/spiringsound.mp3"
+               "${CMAKE_CURRENT_BINARY_DIR}/assets/spiringsound.mp3" COPYONLY)
 
 function(enable_warnings target)
     if(MSVC)

@@ -405,6 +405,8 @@ public:
             entities.GetComponent<MovementComponent>(playerID).velocity.y =
                 -std::sqrt(2.0f * gravity * kSpringBounceHeight);
             entities.GetComponent<CollisionComponent>(playerID).onGround = 0;
+            auto& sounds = scene->GetSoundManager();
+            if (sounds.HasSound("spring")) sounds.PlaySound("spring");
             entities.GetComponent<SpriteComponent>(launchSpringID).textureID = mActiveTextureID;
             mAnimationEnds[launchSpringID] = now + kSpringAnimationDuration;
         }
@@ -619,6 +621,7 @@ inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) 
     RegisterSoundIfAvailable(sounds, "midspeed.mp3", "midspeed");
     RegisterSoundIfAvailable(sounds, "fastspeed.mp3", "fastspeed");
     RegisterSoundIfAvailable(sounds, "levelfinish.mp3", "levelfinish");
+    RegisterSoundIfAvailable(sounds, "spiringsound.mp3", "spring");
     RegisterSoundIfAvailable(sounds, "sfx_jump.ogg", "jump");
     RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "jump-high");
     RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "ricochet");
