@@ -53,6 +53,13 @@ struct CourseInfo {
     const char* subtitle;
 };
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Lists the playable courses in level-select order.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 inline constexpr std::array kPlayableCourses = {
     CourseInfo{"course_01.map", "THE FIRST ROLL"},
     CourseInfo{"course_02.map", ""},
@@ -247,6 +254,13 @@ struct CourseGoal {
     ECSEngine::SpriteID sprite;
 };
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Checks the ball against the goal bounds loaded from the course map.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 inline bool BallOverlapsGoal(const ECSEngine::Point2D& location,
                              const ECSEngine::Rect& goal) {
     const ECSEngine::Point2D center = location + kBallRadius;
@@ -276,6 +290,13 @@ inline CourseGoal RegisterCourseGoal(GameSceneView& scene, const CourseMap& cour
             flagSprite};
 }
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Places course tiles and merges adjacent solid platform hitboxes.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool addCollisions) {
     using namespace ECSEngine;
     auto& entities = scene.GetEntityManager();
@@ -357,6 +378,8 @@ public:
             const EntityID springID = it->GetID();
             if (!entities.HasComponent<SpriteComponent>(springID) ||
                 !entities.HasComponent<LocationComponent>(springID)) continue;
+            // Restore the idle spring sprite after half a second.
+            // Implemented with the help of AI.
             const auto animation = mAnimationEnds.find(springID);
             if (animation != mAnimationEnds.end() && now >= animation->second) {
                 auto& sprite = entities.GetComponent<SpriteComponent>(springID);
@@ -645,6 +668,8 @@ inline void DrawLevel(GameSceneView& scene, sf::RenderWindow& window, int course
     DrawPixelText(window, "ESC  PAUSE", width - 120.0f * scale,
                   36.0f * scale, 3.0f * scale, {255, 126, 112}, hudOutline);
 
+    // Convert the ball's world position and radius to window coordinates.
+    // Implemented with the help of AI.
     const auto ballTopLeft = camera.WorldToWindow(ballPosition);
     const float ballRadius = camera.WorldToWindow(kBallRadius);
     sf::CircleShape ball(ballRadius);
@@ -792,6 +817,8 @@ public:
             if (down && !input->lastKeydown[ECSEngine::Key::Down]) mSelected = (mSelected + 5) % 10;
             if (left && !input->lastKeydown[ECSEngine::Key::Left]) mSelected = (mSelected + 9) % 10;
             if (right && !input->lastKeydown[ECSEngine::Key::Right]) mSelected = (mSelected + 1) % 10;
+            // Launch the map for the selected course.
+            // Implemented with the help of AI.
             if (enter && !enterBefore && !endingPressed &&
                 mSelected < static_cast<int>(kPlayableCourses.size())) {
                 engine->AddScene(MakeLevelScene(engine, mSelected));
@@ -1382,6 +1409,7 @@ public:
                     engine->PopScene();
                 } else if (mSelected == 1) {
                     // Remove pause and old level, then queue a fresh level.
+                    // Implemented with the help of AI.
                     engine->PopScene();
                     engine->PopScene();
                     engine->AddScene(MakeLevelScene(engine, mCourseIndex));
@@ -1526,6 +1554,7 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
     constexpr float cameraScale = 1.0f;
     constexpr bool clampCameraToCourse = true;
     // Keep the ball aligned with the bottom of the player marker's sprite.
+    // Implemented with the help of AI.
     const auto start = course.playerMarker + ECSEngine::Point2D(
         0.0f, course.dictionary.at('P').source.height - 2.0f * kBallRadius);
     auto scene = engine->MakeScene();

@@ -11,6 +11,8 @@ std::string gResourcePath = "../assets/";
 std::string gExecutablePath;
 }
 
+// Use the same component list for the engine and its game scenes.
+// Implemented with the help of AI.
 using Engine = ECSEngine::ECSEngine<ROLLING_GAME_COMPONENTS>;
 
 int main(int argc, char* argv[]) {

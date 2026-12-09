@@ -43,6 +43,13 @@ inline CollisionComponent MakeTriangleCollision(const Rect& bounds,
     return collision;
 }
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Builds a triangular or trapezoidal collider from a tile's slope endpoints.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 inline CollisionComponent MakeSlopeCollision(float width, float height,
                                              float leftTopFraction, float rightTopFraction) {
     const Point2D upperLeft(0.0f, leftTopFraction * height);

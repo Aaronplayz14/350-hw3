@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+# Copy the playable course maps when they change.
+# Implemented with the help of AI.
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_01.map"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/course_01.map" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_02.map"
