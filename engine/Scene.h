@@ -24,6 +24,9 @@ public:
     virtual SpriteManager& GetSpriteManager() = 0;
     virtual ShaderManager& GetShaderManager() = 0;
     virtual SoundManager& GetSoundManager() = 0;
+    /// @brief Sets/gets this scene's normalized viewport within the shared window.
+    virtual void SetSceneRect(const sf::FloatRect& sceneRect) = 0;
+    virtual sf::FloatRect GetSceneRect() const = 0;
     virtual tSceneReturn DoOneFrame(EngineView<Components...>* engine) = 0;
 };
 
@@ -39,6 +42,10 @@ public:
     SpriteManager& GetSpriteManager() override { return mSpriteManager; }
     ShaderManager& GetShaderManager() override { return mShaderManager; }
     SoundManager& GetSoundManager() override { return mSoundManager; }
+    void SetSceneRect(const sf::FloatRect& sceneRect) override {
+        mWindowManager.SetSceneRect(sceneRect);
+    }
+    sf::FloatRect GetSceneRect() const override { return mWindowManager.GetSceneRect(); }
 
     tSceneReturn DoOneFrame(EngineView<Components...>* engine) override {
         return mSystemManager.Run(engine, this) ? kSceneContinue : kSceneDone;

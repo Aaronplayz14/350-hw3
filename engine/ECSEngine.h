@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <SFML/Graphics.hpp>
+#include <SFML/OpenGL.hpp>
 
 #include "Scene.h"
 #include "InputComponent.h"
@@ -39,6 +40,54 @@ public:
     }
 };
 
+/** Applies a scene's pixel scissor and SFML view for one draw pass, then
+ * restores the render state so the next scene starts from a clean viewport. */
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+class SceneViewportScope {
+public:
+    SceneViewportScope(sf::RenderWindow& window, const WindowManager& windowManager)
+        : mWindow(window), mPreviousView(window.getView()),
+          mScissorWasEnabled(glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE) {
+        glGetIntegerv(GL_SCISSOR_BOX, mPreviousScissor);
+
+        const sf::IntRect viewport = windowManager.GetSceneViewportPixels();
+        const int windowHeight = static_cast<int>(window.getSize().y);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(viewport.position.x,
+                  windowHeight - viewport.position.y - viewport.size.y,
+                  viewport.size.x, viewport.size.y);
+
+        // Keep absolute window-pixel drawing coordinates, but map and clip
+        // them to the scene's normalized viewport.
+        window.setView(windowManager.GetSceneView());
+    }
+
+    SceneViewportScope(const SceneViewportScope&) = delete;
+    SceneViewportScope& operator=(const SceneViewportScope&) = delete;
+
+    ~SceneViewportScope() {
+        mWindow.setView(mPreviousView);
+        glScissor(mPreviousScissor[0], mPreviousScissor[1],
+                  mPreviousScissor[2], mPreviousScissor[3]);
+        if (mScissorWasEnabled)
+            glEnable(GL_SCISSOR_TEST);
+        else
+            glDisable(GL_SCISSOR_TEST);
+    }
+
+private:
+    sf::RenderWindow& mWindow;
+    sf::View mPreviousView;
+    GLint mPreviousScissor[4]{};
+    bool mScissorWasEnabled;
+};
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+
 /** The engine owns the window and scene stack. AddScene is applied after the
  * current frame so systems may request a transition safely while running. */
 template <typename... Components>
@@ -64,7 +113,10 @@ public:
             // Match the backdrop's solid sky colour so any brief uncovered
             // edge never flashes black (especially on zoomed-out courses).
             mWindow->clear(sf::Color(195, 227, 255));
-            if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
+            {
+                SceneViewportScope viewport(*mWindow, mScenes.back()->GetWindowManager());
+                if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
+            }
             ApplySceneChanges();
             DebugDraw();
             mWindow->display();
