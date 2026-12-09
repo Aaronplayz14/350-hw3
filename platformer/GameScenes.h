@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -246,6 +248,16 @@ struct CourseGoal {
     ECSEngine::Rect trigger;
     ECSEngine::SpriteID sprite;
 };
+
+inline bool BallOverlapsGoal(const ECSEngine::Point2D& location,
+                             const ECSEngine::Rect& goal) {
+    const ECSEngine::Point2D center = location + kBallRadius;
+    const float closestX = std::clamp(center.x, goal.topLeft.x, goal.topLeft.x + goal.width);
+    const float closestY = std::clamp(center.y, goal.topLeft.y, goal.topLeft.y + goal.height);
+    const float dx = center.x - closestX;
+    const float dy = center.y - closestY;
+    return dx * dx + dy * dy <= kBallRadius * kBallRadius;
+}
 
 inline CourseGoal RegisterCourseGoal(GameSceneView& scene, const CourseMap& course) {
     const auto& flag = course.dictionary.at('F');
@@ -786,6 +798,129 @@ private:
     bool mShowingTitle = true;
 };
 
+/// A short, scene-owned confetti burst that starts when the player reaches the
+/// course flag. Particle positions and velocities are in world coordinates.
+class GoalConfettiSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
+public:
+    explicit GoalConfettiSystem(CourseGoal goal) : mGoal(goal) {}
+
+    const std::string& GetName() const override {
+        static const std::string name("GoalConfettiSystem");
+        return name;
+    }
+
+    ECSEngine::tSystemReturn Run(GameEngineView*, GameSceneView* scene) override {
+        const auto ballPosition = CurrentBallLocation(scene);
+        if (!mTriggered && BallOverlapsGoal(ballPosition, mGoal.trigger)) {
+            mTriggered = true;
+            SpawnBurst();
+        }
+
+        const float dt = std::clamp(mClock.restart().asSeconds(), 0.0f, 0.05f);
+        for (auto& particle : mParticles) {
+            if (particle.age >= particle.lifetime) continue;
+            particle.age += dt;
+            particle.velocity.y += kGravity * dt;
+            particle.position += particle.velocity * dt;
+            particle.rotation += particle.spin * dt;
+        }
+
+        DrawParticles(scene);
+        return ECSEngine::kContinue;
+    }
+
+private:
+    struct Particle {
+        ECSEngine::Point2D position;
+        ECSEngine::Point2D velocity;
+        sf::Color color;
+        float width = 12.0f;
+        float height = 6.0f;
+        float rotation = 0.0f;
+        float spin = 0.0f;
+        float age = 0.0f;
+        float lifetime = 2.4f;
+    };
+
+    void SpawnBurst() {
+        static constexpr std::array colors = {
+            sf::Color(255, 88, 116), sf::Color(255, 202, 74),
+            sf::Color(73, 218, 190), sf::Color(102, 164, 255),
+            sf::Color(192, 126, 255), sf::Color(255, 145, 67)
+        };
+        std::uniform_real_distribution<float> horizontal(-300.0f, 300.0f);
+        std::uniform_real_distribution<float> upward(-430.0f, -150.0f);
+        std::uniform_real_distribution<float> width(9.0f, 17.0f);
+        std::uniform_real_distribution<float> height(4.0f, 8.0f);
+        std::uniform_real_distribution<float> spin(-9.0f, 9.0f);
+        std::uniform_int_distribution<std::size_t> colorIndex(0, colors.size() - 1);
+
+        mParticles.reserve(kParticleCount);
+        for (std::size_t i = 0; i < kParticleCount; ++i) {
+            Particle particle;
+            particle.position = mGoal.center + ECSEngine::Point2D(0.0f, -28.0f);
+            particle.velocity = {horizontal(mRandom), upward(mRandom)};
+            particle.color = colors[colorIndex(mRandom)];
+            particle.width = width(mRandom);
+            particle.height = height(mRandom);
+            particle.rotation = horizontal(mRandom) * 0.01f;
+            particle.spin = spin(mRandom);
+            particle.lifetime = 1.9f + width(mRandom) * 0.035f;
+            mParticles.push_back(particle);
+        }
+    }
+
+    void DrawParticles(GameSceneView* scene) const {
+        auto window = scene->GetWindowManager().GetWindow();
+        if (!window || !mTriggered) return;
+
+        sf::VertexArray ribbons(sf::PrimitiveType::Triangles);
+        const auto& camera = scene->GetWindowManager();
+        for (const auto& particle : mParticles) {
+            if (particle.age >= particle.lifetime) continue;
+
+            sf::Color color = particle.color;
+            const float fadeStart = particle.lifetime - 0.45f;
+            if (particle.age > fadeStart) {
+                const float fade = std::clamp(
+                    (particle.lifetime - particle.age) / 0.45f, 0.0f, 1.0f);
+                color.a = static_cast<std::uint8_t>(255.0f * fade);
+            }
+
+            const auto center = camera.WorldToWindow(particle.position);
+            const float halfWidth = camera.WorldToWindow(particle.width) * 0.5f;
+            const float halfHeight = camera.WorldToWindow(particle.height) * 0.5f;
+            const float cosine = std::cos(particle.rotation);
+            const float sine = std::sin(particle.rotation);
+            const auto corner = [&](float x, float y) {
+                return sf::Vector2f(center.x + x * cosine - y * sine,
+                                    center.y + x * sine + y * cosine);
+            };
+            const auto topLeft = corner(-halfWidth, -halfHeight);
+            const auto topRight = corner(halfWidth, -halfHeight);
+            const auto bottomRight = corner(halfWidth, halfHeight);
+            const auto bottomLeft = corner(-halfWidth, halfHeight);
+            const std::size_t start = ribbons.getVertexCount();
+            ribbons.resize(start + 6);
+            ribbons[start + 0] = {topLeft, color};
+            ribbons[start + 1] = {topRight, color};
+            ribbons[start + 2] = {bottomRight, color};
+            ribbons[start + 3] = {topLeft, color};
+            ribbons[start + 4] = {bottomRight, color};
+            ribbons[start + 5] = {bottomLeft, color};
+        }
+        window->draw(ribbons);
+    }
+
+    static constexpr std::size_t kParticleCount = 72;
+    static constexpr float kGravity = 720.0f;
+    CourseGoal mGoal;
+    std::vector<Particle> mParticles;
+    std::mt19937 mRandom{0xC0FFEEu};
+    sf::Clock mClock;
+    bool mTriggered = false;
+};
+
 class CourseSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
     CourseSystem(int courseIndex, CourseMap course, CourseGoal goal,
@@ -839,10 +974,13 @@ public:
                           6.0f * UiScale(*window), {255, 204, 92}, {11, 35, 52});
         if (mFinished) {
             const float elapsed = mCompletionClock.getElapsedTime().asSeconds();
-            bool fanfareFinished = elapsed >= std::max(1.25f, mCompletionDuration);
+            constexpr float celebrationMinimum = 2.6f;
+            bool fanfareFinished = elapsed >=
+                std::max({1.25f, mCompletionDuration, celebrationMinimum});
             if (scene->GetSoundManager().HasSound("levelfinish") && elapsed >= 0.25f) {
-                fanfareFinished = scene->GetSoundManager().GetSound("levelfinish").getStatus() ==
-                                   sf::SoundSource::Status::Stopped;
+                fanfareFinished = elapsed >= celebrationMinimum &&
+                    scene->GetSoundManager().GetSound("levelfinish").getStatus() ==
+                        sf::SoundSource::Status::Stopped;
             }
             if (fanfareFinished) engine->PopScene();
         }
@@ -850,15 +988,6 @@ public:
     }
 
 private:
-    static bool BallOverlapsGoal(const ECSEngine::Point2D& location, const ECSEngine::Rect& goal) {
-        const ECSEngine::Point2D center = location + kBallRadius;
-        const float closestX = std::clamp(center.x, goal.topLeft.x, goal.topLeft.x + goal.width);
-        const float closestY = std::clamp(center.y, goal.topLeft.y, goal.topLeft.y + goal.height);
-        const float dx = center.x - closestX;
-        const float dy = center.y - closestY;
-        return dx * dx + dy * dy <= kBallRadius * kBallRadius;
-    }
-
     sf::Clock mClock;
     int mCourseIndex;
     CourseMap mCourse;
@@ -1077,6 +1206,7 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
     systems.AddSystem(std::make_unique<BallAvatarFollowSystem>());
     systems.AddSystem(std::make_unique<ECSEngine::CameraSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<GoalConfettiSystem>(goal));
     systems.AddSystem(std::make_unique<CourseSystem>(
         courseIndex, std::move(course), goal, atlas.Get("control.gravity_arrow")));
     AddBallAvatarPreview(scene, atlas, start);
