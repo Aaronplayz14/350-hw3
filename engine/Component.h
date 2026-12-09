@@ -17,7 +17,6 @@ namespace ECSEngine {
  * type. This file supplies both the storage itself and TypeIndex, which maps a
  * component type to its position in the manager's type pack.
  *
- * Implemented with the help of AI.
  */
 //-----------------------------------------------------------------------
 //-----------------------------------------------------------------------
@@ -103,7 +102,6 @@ public:
      * When T can be default-constructed, the old value is replaced with a
      * default value to release any resources it owned.
      *
-     * Implemented with the help of AI.
      *
      * @param index Slot previously returned by Add.
      * @return None.
@@ -172,8 +170,6 @@ private:
      * Reuses the most recently freed slot when one exists; otherwise appends
      * a new slot. mCount tracks live slots rather than vector size, so it is
      * updated here rather than derived from mStorage.size().
-     *
-     * Implemented with the help of AI.
      *
      * @param component Component to copy or move into the chosen slot.
      * @return The slot the component occupies.

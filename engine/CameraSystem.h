@@ -37,7 +37,8 @@ public:
     //-------------------------------------------------------------------
     /**
      * @brief Follows target locations horizontally and applies one frame of shake.
-     * @param engine Borrowed managers; CameraFollower::entityID identifies the target.
+     * @param engine Unused by this system.
+     * @param scene Supplies the camera, follower, location, collision, and window data.
      * @return kContinue after setting the window's display center.
      */
     //-------------------------------------------------------------------

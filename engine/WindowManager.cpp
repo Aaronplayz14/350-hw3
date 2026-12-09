@@ -23,6 +23,16 @@ Rect WindowManager::GetWindowBounds() const {
                              static_cast<float>(viewport.size.y)));
 }
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Validates and stores the scene's normalized viewport.
+ *
+ * Values must be finite, positive, within [0, 1], and cover at least one
+ * window pixel after edge rounding.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 void WindowManager::SetSceneRect(const sf::FloatRect& sceneRect) {
     const float left = sceneRect.position.x;
     const float top = sceneRect.position.y;
@@ -50,6 +60,7 @@ sf::FloatRect WindowManager::GetSceneRect() const {
     return mSceneRect;
 }
 
+/// @brief Converts the normalized scene rectangle to rounded window pixels.
 sf::IntRect WindowManager::GetSceneViewportPixels() const {
     const auto windowSize = mWindow->getSize();
     const int left = static_cast<int>(std::lround(mSceneRect.position.x * windowSize.x));
@@ -61,6 +72,15 @@ sf::IntRect WindowManager::GetSceneViewportPixels() const {
     return sf::IntRect({left, top}, {right - left, bottom - top});
 }
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Builds the SFML view used while a scene draws.
+ *
+ * The view's center and size are the viewport rectangle, while its viewport
+ * field maps that rectangle back into the shared window. This keeps absolute
+ * window-pixel drawing coordinates valid for full-window scenes.
+ */
+//-----------------------------------------------------------------------
 sf::View WindowManager::GetSceneView() const {
     const auto viewport = GetSceneViewportPixels();
     sf::View sceneView = mWindow->getDefaultView();
@@ -74,12 +94,14 @@ sf::View WindowManager::GetSceneView() const {
     return sceneView;
 }
 
+/// @brief Subtracts the viewport origin to reach scene-local pixels.
 Point2D WindowManager::WindowToScene(const Point2D& windowPoint) const {
     const auto viewport = GetSceneViewportPixels();
     return {windowPoint.x - static_cast<float>(viewport.position.x),
             windowPoint.y - static_cast<float>(viewport.position.y)};
 }
 
+/// @brief Adds the viewport origin to reach absolute window pixels.
 Point2D WindowManager::SceneToWindow(const Point2D& scenePoint) const {
     const auto viewport = GetSceneViewportPixels();
     return {scenePoint.x + static_cast<float>(viewport.position.x),
@@ -94,12 +116,14 @@ Rect WindowManager::SceneToWindow(const Rect& sceneRect) const {
     return Rect(SceneToWindow(sceneRect.topLeft), sceneRect.width, sceneRect.height);
 }
 
+/// @brief Maps a scene-local point through the camera to world coordinates.
 Point2D WindowManager::SceneToWorld(const Point2D& scenePoint) const {
     const auto viewport = GetSceneViewportPixels();
     return {mWorldCenter.x + (scenePoint.x - viewport.size.x * 0.5f) * mWorldUnitsPerPixel,
             mWorldCenter.y + (scenePoint.y - viewport.size.y * 0.5f) * mWorldUnitsPerPixel};
 }
 
+/// @brief Maps a world point through the camera into scene-local pixels.
 Point2D WindowManager::WorldToScene(const Point2D& worldPoint) const {
     const auto viewport = GetSceneViewportPixels();
     return {(worldPoint.x - mWorldCenter.x) / mWorldUnitsPerPixel + viewport.size.x * 0.5f,
@@ -150,6 +174,9 @@ Point2D WindowManager::WorldToWindow(const Point2D& pt) const {
     return SceneToWindow(WorldToScene(pt));
 }
 
+/// @brief Converts a world point with a pre-multiplied parallax camera center.
+/// Added for the parallax background work; the current game uses the plain
+/// overload and applies its per-sprite parallax inside SpriteSystem.
 Point2D WindowManager::WorldToWindow(const Point2D& pt, float kx, float ky) const {
     const auto viewport = GetSceneViewportPixels();
     const Point2D scenePoint(
@@ -159,6 +186,7 @@ Point2D WindowManager::WorldToWindow(const Point2D& pt, float kx, float ky) cons
 }
 
 
+/// @brief Places worldPt at screenPt by shifting the camera center.
 void WindowManager::SetCamera(const Point2D& worldPt, const Point2D& screenPt) {
     const Point2D scenePoint = WindowToScene(screenPt);
     const auto viewport = GetSceneViewportPixels();
@@ -182,6 +210,8 @@ void WindowManager::SetWorldScale(float worldUnitsPerPixel) {
     mWorldUnitsPerPixel = worldUnitsPerPixel;
 }
 
+/// @brief Sets camera center/scale from a world rectangle with the viewport aspect.
+/// @note Debug builds assert that the requested aspect ratio matches the viewport.
 void WindowManager::SetWorldRect(const Rect& worldCameraRect) {
     const auto viewport = GetSceneViewportPixels();
     assert(worldCameraRect.width / worldCameraRect.height ==

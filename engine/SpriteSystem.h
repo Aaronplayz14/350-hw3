@@ -14,6 +14,19 @@
 
 namespace ECSEngine {
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Advances sprite animation and draws all sprite components in batches.
+ *
+ * Draw items are grouped by layer and shader, then emitted as one vertex array
+ * per shader batch. Parallax is measured relative to the camera center sampled
+ * on the first run, and a shader batch receives the shared time uniform. The
+ * system draws into the current scene view but never clears or presents the
+ * window.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 template <typename... Components>
 class SpriteSystem : public System<Components...> {
 public:
@@ -22,6 +35,14 @@ public:
         return name;
     }
 
+    //-------------------------------------------------------------------
+    /**
+     * @brief Animates, sorts, batches, and draws this scene's sprites.
+     * @param engine Unused by this system.
+     * @param scene Active scene supplying entities and sprite/shader managers.
+     * @return kContinue.
+     */
+    //-------------------------------------------------------------------
     tSystemReturn Run(EngineView<Components...>*, SceneView<Components...>* scene) override {
         auto& entities = scene->GetEntityManager();
         auto& sprites = scene->GetSpriteManager();

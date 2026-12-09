@@ -60,8 +60,6 @@ public:
      * cannot leak into the new object. The name is stored on the Entity and can
      * be retrieved with Entity::GetName().
      *
-     * Implemented with the help of AI.
-     *
      * @param name Display/type name for the entity.
      * @return Id valid for this entity's lifetime; removed ids may be reused.
      */
@@ -91,8 +89,6 @@ public:
      * valid indices. The id is pushed onto the free list for CreateEntity to
      * reuse.
      *
-     * Implemented with the help of AI.
-     *
      * @param entity Id of the entity to remove.
      * @return None.
      */
@@ -118,8 +114,6 @@ public:
      *
      * Replacing a component reuses the component storage's free list instead
      * of growing it, so repeated AddComponent calls do not leak slots.
-     *
-     * Implemented with the help of AI.
      *
      * @param entity Target entity; must be alive.
      * @param component Component value to copy or move into storage.

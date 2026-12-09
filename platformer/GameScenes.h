@@ -585,6 +585,24 @@ inline void DrawCourseSelect(sf::RenderWindow& window, int selected) {
                   centerY + 240.0f * scale, 2.5f * scale, {116, 144, 161});
 }
 
+inline bool AllCoursesCompleted() {
+    return std::all_of(gCompletedCourses.begin(), gCompletedCourses.end(),
+                       [](bool completed) { return completed; });
+}
+
+inline void DrawAllCoursesCompletePrompt(sf::RenderWindow& window) {
+    const float scale = UiScale(window);
+    const float centerX = static_cast<float>(window.getSize().x) * 0.5f;
+    const float centerY = static_cast<float>(window.getSize().y) * 0.5f;
+    FillRect(window, {{centerX - 270.0f * scale, centerY + 211.0f * scale},
+                      {540.0f * scale, 62.0f * scale}},
+             {6, 24, 39, 250}, {130, 241, 229}, 2.0f * scale);
+    DrawPixelText(window, "ALL COURSES COMPLETE!", centerX,
+                  centerY + 219.0f * scale, 3.0f * scale, {255, 205, 113});
+    DrawPixelText(window, "E ENDING   ENTER RETRIES", centerX,
+                  centerY + 241.0f * scale, 2.5f * scale, {130, 241, 229});
+}
+
 inline void RegisterCourseShaders(const std::shared_ptr<GameSceneView>& scene) {
     auto& shaders = scene->GetShaderManager();
     shaders.RegisterShader(AssetPath("shaders/ball_fill.frag"), "ball-fill");
@@ -743,6 +761,7 @@ inline void DrawPauseMenu(sf::RenderWindow& window, int selected, int courseInde
 }
 
 inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int courseIndex);
+inline std::shared_ptr<GameSceneView> MakeEndingScene(GameEngineView* engine);
 inline std::shared_ptr<GameSceneView> MakePauseScene(GameEngineView* engine, int courseIndex,
                                                     const CourseMap& course,
                                                     float ballRotation, float gravityAngle,
@@ -753,6 +772,8 @@ inline void SyncBallAvatarPreview(GameSceneView* scene, ECSEngine::Point2D ballP
 
 class MainMenuSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
+    explicit MainMenuSystem(bool showTitle = true) : mShowingTitle(showTitle) {}
+
     const std::string& GetName() const override {
         static const std::string name("CourseSelectSystem");
         return name;
@@ -771,6 +792,8 @@ public:
             return ECSEngine::kContinue;
         }
         if (input) {
+            const bool endingPressed = input->keydown[ECSEngine::Key::E] &&
+                                       !input->lastKeydown[ECSEngine::Key::E];
             const bool up = input->keydown[ECSEngine::Key::Up];
             const bool down = input->keydown[ECSEngine::Key::Down];
             const bool left = input->keydown[ECSEngine::Key::Left];
@@ -781,15 +804,19 @@ public:
             const bool enterBefore = input->lastKeydown[ECSEngine::Key::Enter] ||
                                      input->lastKeydown[ECSEngine::Key::NumpadEnter] ||
                                      input->lastKeydown[ECSEngine::Key::Space];
+            if (AllCoursesCompleted() && endingPressed)
+                engine->AddScene(MakeEndingScene(engine));
             if (up && !input->lastKeydown[ECSEngine::Key::Up]) mSelected = (mSelected + 5) % 10;
             if (down && !input->lastKeydown[ECSEngine::Key::Down]) mSelected = (mSelected + 5) % 10;
             if (left && !input->lastKeydown[ECSEngine::Key::Left]) mSelected = (mSelected + 9) % 10;
             if (right && !input->lastKeydown[ECSEngine::Key::Right]) mSelected = (mSelected + 1) % 10;
-            if (enter && !enterBefore && mSelected < static_cast<int>(kPlayableCourses.size())) {
+            if (enter && !enterBefore && !endingPressed &&
+                mSelected < static_cast<int>(kPlayableCourses.size())) {
                 engine->AddScene(MakeLevelScene(engine, mSelected));
             }
         }
         DrawCourseSelect(*window, mSelected);
+        if (AllCoursesCompleted()) DrawAllCoursesCompletePrompt(*window);
         return ECSEngine::kContinue;
     }
 
@@ -797,6 +824,343 @@ private:
     int mSelected = 0;
     bool mShowingTitle = true;
 };
+
+inline std::shared_ptr<GameSceneView> MakeCourseSelectScene(GameEngineView* engine,
+                                                            bool showTitle = true) {
+    auto scene = engine->MakeScene();
+    auto atlas = RegisterCourseAtlas(scene);
+    DrawSkyBackdrop(scene, atlas);
+    AddInputEntity(scene);
+    auto& systems = scene->GetSystemManager();
+    systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<MainMenuSystem>(showTitle));
+    return scene;
+}
+
+class EndingScreenSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
+public:
+    EndingScreenSystem(ECSEngine::SpriteID idleSprite, ECSEngine::SpriteID springSprite,
+                       std::array<ECSEngine::SpriteID, 2> walkSprites)
+        : mIdleSprite(idleSprite), mSpringSprite(springSprite),
+          mWalkSprites(walkSprites) {}
+
+    const std::string& GetName() const override {
+        static const std::string name("EndingScreenSystem");
+        return name;
+    }
+
+    ECSEngine::tSystemReturn Run(GameEngineView* engine, GameSceneView* scene) override {
+        auto window = scene->GetWindowManager().GetWindow();
+        if (!window) return ECSEngine::kContinue;
+
+        auto* input = FindInput(scene);
+        if (input && (Pressed(input, ECSEngine::Key::Enter) ||
+                      Pressed(input, ECSEngine::Key::NumpadEnter) ||
+                      Pressed(input, ECSEngine::Key::Escape))) {
+            engine->PopScene();
+        }
+
+        const float scale = UiScale(*window);
+        const auto windowSize = window->getSize();
+        const float width = static_cast<float>(windowSize.x);
+        const float height = static_cast<float>(windowSize.y);
+        const float dt = std::clamp(mClock.restart().asSeconds(), 0.0f, 0.05f);
+        const float ballSize = 116.0f * scale;
+        const float floorY = height - 116.0f * scale;
+
+        if (!mInitialized) {
+            mBallX = (width - ballSize) * 0.5f;
+            mBallY = floorY - ballSize;
+            mInitialized = true;
+        }
+
+        UpdatePlayer(input, dt, width, floorY, ballSize, scale);
+        UpdateConfetti(dt, width, height, scale);
+        DrawSprings(*window, scene, width, floorY, scale);
+        DrawBall(*window, scene, height, ballSize);
+        DrawPlayer(*window, scene, scale, ballSize);
+        DrawConfetti(*window);
+        DrawEndingMessage(*window, scale, width, height);
+        return ECSEngine::kContinue;
+    }
+
+private:
+    struct Particle {
+        sf::Vector2f position;
+        sf::Vector2f velocity;
+        sf::Color color;
+        float size = 8.0f;
+        float rotation = 0.0f;
+        float spin = 0.0f;
+        float age = 0.0f;
+        float lifetime = 2.0f;
+    };
+
+    static bool Pressed(const ECSEngine::InputComponent* input, unsigned int key) {
+        return input->keydown[key] && !input->lastKeydown[key];
+    }
+
+    void UpdatePlayer(const ECSEngine::InputComponent* input, float dt, float width,
+                      float floorY, float ballSize, float scale) {
+        const bool left = input && input->keydown[ECSEngine::Key::Left];
+        const bool right = input && input->keydown[ECSEngine::Key::Right];
+        const float moveSpeed = 390.0f * scale;
+        if (left != right) {
+            mHorizontalVelocity = right ? moveSpeed : -moveSpeed;
+            mFacingLeft = left;
+        } else {
+            const float drag = 900.0f * scale * dt;
+            if (std::abs(mHorizontalVelocity) <= drag) mHorizontalVelocity = 0.0f;
+            else mHorizontalVelocity -= std::copysign(drag, mHorizontalVelocity);
+        }
+
+        if (input && Pressed(input, ECSEngine::Key::Space)) {
+            mVerticalVelocity = -760.0f * scale;
+            ActivateSpring(width);
+        }
+
+        mBallX += mHorizontalVelocity * dt;
+        if (mBallX < 0.0f) {
+            mBallX = 0.0f;
+            mHorizontalVelocity = std::abs(mHorizontalVelocity);
+            mFacingLeft = false;
+        } else if (mBallX + ballSize > width) {
+            mBallX = std::max(0.0f, width - ballSize);
+            mHorizontalVelocity = -std::abs(mHorizontalVelocity);
+            mFacingLeft = true;
+        }
+
+        mVerticalVelocity += 1500.0f * scale * dt;
+        mBallY += mVerticalVelocity * dt;
+        mBallRotation += mHorizontalVelocity * dt / std::max(1.0f, ballSize * 0.5f);
+        if (mBallY + ballSize >= floorY && mVerticalVelocity > 0.0f) {
+            mBallY = floorY - ballSize;
+            mVerticalVelocity = -710.0f * scale;
+            ActivateSpring(width);
+        }
+
+        mSpringPulse = std::max(0.0f, mSpringPulse - dt);
+        mAnimationTime += dt;
+    }
+
+    void ActivateSpring(float width) {
+        const float normalizedX = width > 0.0f ? (mBallX + 58.0f) / width : 0.5f;
+        mActiveSpring = std::clamp(static_cast<int>(normalizedX * kSpringCount),
+                                   0, kSpringCount - 1);
+        mSpringPulse = 0.18f;
+    }
+
+    void UpdateConfetti(float dt, float width, float height, float scale) {
+        mNextBurst -= dt;
+        if (mNextBurst <= 0.0f) {
+            SpawnConfettiBurst(width, height, scale);
+            std::uniform_real_distribution<float> delay(0.65f, 1.25f);
+            mNextBurst = delay(mRandom);
+        }
+        for (auto& particle : mParticles) {
+            particle.age += dt;
+            particle.velocity.y += 340.0f * scale * dt;
+            particle.position += particle.velocity * dt;
+            particle.rotation += particle.spin * dt;
+        }
+        std::erase_if(mParticles, [](const Particle& particle) {
+            return particle.age >= particle.lifetime;
+        });
+    }
+
+    void SpawnConfettiBurst(float width, float height, float scale) {
+        static constexpr std::array colors = {
+            sf::Color(255, 88, 116), sf::Color(255, 202, 74),
+            sf::Color(73, 218, 190), sf::Color(102, 164, 255),
+            sf::Color(192, 126, 255), sf::Color(255, 145, 67)
+        };
+        std::uniform_real_distribution<float> xPosition(width * 0.12f, width * 0.88f);
+        std::uniform_real_distribution<float> yPosition(height * 0.12f, height * 0.52f);
+        std::uniform_real_distribution<float> horizontal(-260.0f, 260.0f);
+        std::uniform_real_distribution<float> upward(-300.0f, -80.0f);
+        std::uniform_real_distribution<float> size(5.0f, 11.0f);
+        std::uniform_real_distribution<float> spin(-7.0f, 7.0f);
+        std::uniform_int_distribution<std::size_t> colorIndex(0, colors.size() - 1);
+
+        const sf::Vector2f origin(xPosition(mRandom), yPosition(mRandom));
+        for (int i = 0; i < 26; ++i) {
+            Particle particle;
+            particle.position = origin;
+            particle.velocity = {horizontal(mRandom) * scale, upward(mRandom) * scale};
+            particle.color = colors[colorIndex(mRandom)];
+            particle.size = size(mRandom) * scale;
+            particle.rotation = horizontal(mRandom) * 0.01f;
+            particle.spin = spin(mRandom);
+            particle.lifetime = 1.5f + size(mRandom) * 0.07f;
+            mParticles.push_back(particle);
+        }
+    }
+
+    void DrawSprings(sf::RenderWindow& window, GameSceneView* scene,
+                    float width, float floorY, float scale) const {
+        FillRect(window, {{0.0f, floorY + 8.0f * scale},
+                          {width, 22.0f * scale}},
+                 {51, 139, 94}, {30, 85, 65}, 2.0f * scale);
+        const float spacing = width / static_cast<float>(kSpringCount + 1);
+        for (int spring = 0; spring < kSpringCount; ++spring) {
+            const float centerX = spacing * static_cast<float>(spring + 1);
+            const float pulse = spring == mActiveSpring ? mSpringPulse / 0.18f : 0.0f;
+            auto& springSprite = scene->GetSpriteManager().GetSprite(mSpringSprite);
+            const auto source = springSprite.getLocalBounds();
+            if (source.size.x <= 0.0f || source.size.y <= 0.0f) continue;
+            const float springWidth = 64.0f * scale;
+            const float springHeight = (64.0f - 14.0f * pulse) * scale;
+            springSprite.setOrigin(source.position);
+            springSprite.setScale({springWidth / source.size.x,
+                                   springHeight / source.size.y});
+            springSprite.setPosition({centerX - springWidth * 0.5f,
+                                      floorY - springHeight});
+            window.draw(springSprite);
+        }
+    }
+
+    void DrawBall(sf::RenderWindow& window, GameSceneView* scene, float height,
+                  float ballSize) const {
+        const float radius = ballSize * 0.5f;
+        sf::CircleShape ball(radius);
+        ball.setPosition({mBallX, mBallY});
+        ball.setFillColor(sf::Color::White);
+        if (auto* shader = scene->GetShaderManager().GetShader("ball-fill")) {
+            shader->setUniform("effectCenter", sf::Glsl::Vec2(
+                mBallX + radius, height - mBallY - radius));
+            shader->setUniform("ballRadius", radius);
+            shader->setUniform("splitAngle", mBallRotation);
+            sf::RenderStates states;
+            states.shader = shader;
+            window.draw(ball, states);
+        } else {
+            ball.setFillColor({86, 160, 214});
+            window.draw(ball);
+        }
+
+        sf::CircleShape outline(radius);
+        outline.setPosition(ball.getPosition());
+        outline.setFillColor(sf::Color::Transparent);
+        outline.setOutlineColor({235, 246, 246});
+        outline.setOutlineThickness(4.0f);
+        window.draw(outline);
+    }
+
+    void DrawPlayer(sf::RenderWindow& window, GameSceneView* scene, float scale,
+                    float ballSize) const {
+        const bool walking = std::abs(mHorizontalVelocity) > 12.0f * scale;
+        const std::size_t walkFrame = static_cast<std::size_t>(mAnimationTime / 0.14f) %
+                                      mWalkSprites.size();
+        const ECSEngine::SpriteID spriteID = walking ? mWalkSprites[walkFrame] : mIdleSprite;
+        auto& avatar = scene->GetSpriteManager().GetSprite(spriteID);
+        const auto source = avatar.getLocalBounds();
+        if (source.size.x <= 0.0f || source.size.y <= 0.0f) return;
+
+        const float avatarWidth = 74.0f * scale;
+        const float avatarHeight = 78.0f * scale;
+        avatar.setOrigin({source.position.x + source.size.x * 0.5f,
+                          source.position.y + source.size.y * 0.5f});
+        const float scaleX = avatarWidth / source.size.x;
+        const float scaleY = avatarHeight / source.size.y;
+        avatar.setScale({mFacingLeft ? -scaleX : scaleX, scaleY});
+        avatar.setPosition({mBallX + ballSize * 0.5f,
+                            mBallY + ballSize * 0.5f});
+
+        sf::RenderStates states;
+        auto* pulse = scene->GetShaderManager().GetShader("pulse");
+        if (pulse) {
+            pulse->setUniform("time", mAnimationTime);
+            states.shader = pulse;
+        }
+        window.draw(avatar, states);
+    }
+
+    void DrawConfetti(sf::RenderWindow& window) const {
+        sf::VertexArray pieces(sf::PrimitiveType::Triangles);
+        for (const auto& particle : mParticles) {
+            sf::Color color = particle.color;
+            if (particle.age > particle.lifetime - 0.35f) {
+                const float fade = std::clamp(
+                    (particle.lifetime - particle.age) / 0.35f, 0.0f, 1.0f);
+                color.a = static_cast<std::uint8_t>(255.0f * fade);
+            }
+            const float half = particle.size * 0.5f;
+            const float cosine = std::cos(particle.rotation);
+            const float sine = std::sin(particle.rotation);
+            const auto corner = [&](float x, float y) {
+                return sf::Vector2f(particle.position.x + x * cosine - y * sine,
+                                    particle.position.y + x * sine + y * cosine);
+            };
+            const auto topLeft = corner(-half, -half * 0.55f);
+            const auto topRight = corner(half, -half * 0.55f);
+            const auto bottomRight = corner(half, half * 0.55f);
+            const auto bottomLeft = corner(-half, half * 0.55f);
+            const std::size_t first = pieces.getVertexCount();
+            pieces.resize(first + 6);
+            pieces[first + 0] = {topLeft, color};
+            pieces[first + 1] = {topRight, color};
+            pieces[first + 2] = {bottomRight, color};
+            pieces[first + 3] = {topLeft, color};
+            pieces[first + 4] = {bottomRight, color};
+            pieces[first + 5] = {bottomLeft, color};
+        }
+        window.draw(pieces);
+    }
+
+    static void DrawEndingMessage(sf::RenderWindow& window, float scale,
+                                  float width, float height) {
+        const float centerX = width * 0.5f;
+        FillRect(window, {{centerX - 350.0f * scale, 28.0f * scale},
+                          {700.0f * scale, 154.0f * scale}},
+                 {6, 24, 39, 222}, {49, 91, 119}, 2.0f * scale);
+        DrawPixelText(window, "THANK YOU FOR PLAYING", centerX,
+                      48.0f * scale, 6.0f * scale, {255, 205, 113});
+        DrawPixelText(window, "YOU COMPLETED EVERY LEVEL!", centerX,
+                      88.0f * scale, 3.5f * scale, {130, 241, 229});
+        DrawPixelText(window, "LEFT RIGHT MOVE   SPACE BOUNCE", centerX,
+                      height - 73.0f * scale, 2.5f * scale, {240, 246, 255});
+        DrawPixelText(window, "ENTER RETURN TO COURSE SELECT", centerX,
+                      height - 43.0f * scale, 2.5f * scale, {255, 145, 112});
+    }
+
+    static constexpr int kSpringCount = 7;
+    ECSEngine::SpriteID mIdleSprite;
+    ECSEngine::SpriteID mSpringSprite;
+    std::array<ECSEngine::SpriteID, 2> mWalkSprites;
+    std::vector<Particle> mParticles;
+    std::mt19937 mRandom{0x51A7u};
+    sf::Clock mClock;
+    float mBallX = 0.0f;
+    float mBallY = 0.0f;
+    float mHorizontalVelocity = 0.0f;
+    float mVerticalVelocity = 0.0f;
+    float mBallRotation = 0.0f;
+    float mAnimationTime = 0.0f;
+    float mNextBurst = 0.2f;
+    float mSpringPulse = 0.0f;
+    int mActiveSpring = 0;
+    bool mFacingLeft = false;
+    bool mInitialized = false;
+};
+
+inline std::shared_ptr<GameSceneView> MakeEndingScene(GameEngineView* engine) {
+    auto scene = engine->MakeScene();
+    auto atlas = RegisterCourseAtlas(scene);
+    const CourseMap springCourse = LoadCourseMap(AssetPath("course_07.map"));
+    const auto& springDefinition = springCourse.dictionary.at('S');
+    const auto springSprite = scene->GetSpriteManager().RegisterTexture(
+        AssetPath(springDefinition.texture), springDefinition.source);
+    RegisterCourseShaders(scene);
+    DrawSkyBackdrop(scene, atlas);
+    AddInputEntity(scene);
+    auto& systems = scene->GetSystemManager();
+    systems.AddSystem(std::make_unique<ECSEngine::SpriteSystem<ROLLING_GAME_COMPONENTS>>());
+    systems.AddSystem(std::make_unique<EndingScreenSystem>(
+        atlas.Get("avatar.idle"), springSprite,
+        std::array<ECSEngine::SpriteID, 2>{atlas.Get("avatar.walk_1"),
+                                          atlas.Get("avatar.walk_2")}));
+    return scene;
+}
 
 /// A short, scene-owned confetti burst that starts when the player reaches the
 /// course flag. Particle positions and velocities are in world coordinates.
@@ -811,11 +1175,14 @@ public:
 
     ECSEngine::tSystemReturn Run(GameEngineView*, GameSceneView* scene) override {
         const auto ballPosition = CurrentBallLocation(scene);
+        // Trigger once at the goal, then advance particles in world space.
         if (!mTriggered && BallOverlapsGoal(ballPosition, mGoal.trigger)) {
             mTriggered = true;
             SpawnBurst();
         }
 
+        // Clamp long frame gaps so returning to the game does not jump
+        // particles through the whole celebration at once.
         const float dt = std::clamp(mClock.restart().asSeconds(), 0.0f, 0.05f);
         for (auto& particle : mParticles) {
             if (particle.age >= particle.lifetime) continue;
@@ -937,6 +1304,8 @@ public:
         const auto ballPosition = CurrentBallLocation(scene);
         const float gravityAngle = CurrentGravityAngle(scene);
         if (!mFinished && BallOverlapsGoal(ballPosition, mGoal.trigger)) {
+            // Lock completion once so the sound, marker, and celebratory timer
+            // are initialized exactly once while confetti continues to draw.
             mFinished = true;
             gCompletedCourses[static_cast<std::size_t>(mCourseIndex)] = true;
             mCompletionClock.restart();
@@ -1030,10 +1399,12 @@ public:
                 if (mSelected == 0) {
                     engine->PopScene();
                 } else if (mSelected == 1) {
+                    // Remove pause and old level, then queue a fresh level.
                     engine->PopScene();
                     engine->PopScene();
                     engine->AddScene(MakeLevelScene(engine, mCourseIndex));
                 } else {
+                    // Remove both overlays to reveal course selection below.
                     engine->PopScene();
                     engine->PopScene();
                 }

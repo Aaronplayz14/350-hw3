@@ -31,9 +31,21 @@ public:
     /// @brief Visible window rectangle expressed in world coordinates.
     Rect GetWindowBounds() const;
 
+    //-------------------------------------------------------------------
+    /**
+     * @brief Scene-viewport API added for Project 3.
+     *
+     * A scene rectangle is stored in normalized window coordinates. Pixel
+     * helpers round the edges, and GetSceneView returns a view that keeps
+     * absolute window-pixel drawing coordinates while mapping them into the
+     * viewport. The default rectangle covers the entire window.
+     *
+     */
+    //-------------------------------------------------------------------
     /// @brief Sets this scene's viewport as a normalized rectangle in the window.
     /// The default rectangle covers the entire window. Position and size must
     /// be finite, positive, and remain within the [0, 1] window bounds.
+    /// @throws std::invalid_argument when the rectangle is invalid or sub-pixel.
     void SetSceneRect(const sf::FloatRect& sceneRect);
     /// @brief Returns this scene's normalized window rectangle by value.
     sf::FloatRect GetSceneRect() const;

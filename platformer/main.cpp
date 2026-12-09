@@ -24,14 +24,18 @@ int main(int argc, char* argv[]) {
     const auto executablePath = std::filesystem::weakly_canonical(argv[0], pathError);
     if (!pathError) RollingGame::gExecutablePath = executablePath.string();
     bool startInLevel = false;
+    bool previewEnding = false;
     for (int i = 1; i < argc; ++i) {
         if (argv[i] == std::string("-path") && i + 1 < argc) {
             RollingGame::gResourcePath = argv[++i];
         } else if (argv[i] == std::string("-level")) {
             startInLevel = true;
+        } else if (argv[i] == std::string("-ending")) {
+            previewEnding = true;
         }
     }
-    std::cout << "Usage: " << argv[0] << " [-path resource_path] [-level]\n";
+    std::cout << "Usage: " << argv[0]
+              << " [-path resource_path] [-level] [-ending]\n";
     std::cout << "Using resource path: " << RollingGame::gResourcePath << "\n";
 
     Engine engine(1024, 768, "Gravity Shift");
@@ -41,13 +45,13 @@ int main(int argc, char* argv[]) {
         engine.Run();
         return 0;
     }
-    auto menu = engine.MakeScene();
-    auto atlas = RollingGame::RegisterCourseAtlas(menu);
-    RollingGame::DrawSkyBackdrop(menu, atlas);
-    RollingGame::AddInputEntity(menu);
-    menu->GetSystemManager().AddSystem(std::make_unique<ECSEngine::SpriteSystem<COMPONENTS>>());
-    menu->GetSystemManager().AddSystem(std::make_unique<RollingGame::MainMenuSystem>());
-    engine.AddScene(std::move(menu));
+    if (previewEnding) {
+        engine.AddScene(RollingGame::MakeCourseSelectScene(&engine, false));
+        engine.AddScene(RollingGame::MakeEndingScene(&engine));
+        engine.Run();
+        return 0;
+    }
+    engine.AddScene(RollingGame::MakeCourseSelectScene(&engine));
     engine.Run();
     return 0;
 }
