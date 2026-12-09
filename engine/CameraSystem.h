@@ -21,9 +21,7 @@ namespace ECSEngine {
 /**
  * @brief Positions the camera to follow entities with a CameraFollower.
  *
- * Uses Travis's hard/soft horizontal follow bands with a fixed base y.
- * Collision shake is a temporary display offset; it never changes the base
- * camera position or the follow-band calculations.
+ * Supports centering on the target or following horizontal hard/soft bands.
  */
 //-----------------------------------------------------------------------
 template <typename... Components>
@@ -36,7 +34,7 @@ public:
 
     //-------------------------------------------------------------------
     /**
-     * @brief Follows target locations horizontally and applies one frame of shake.
+     * @brief Follows the target location and applies the camera's world bounds.
      * @param engine Unused by this system.
      * @param scene Supplies the camera, follower, location, collision, and window data.
      * @return kContinue after setting the window's display center.
@@ -60,8 +58,6 @@ public:
 
             CameraComponent& cameraComponent = entities.template GetComponent<CameraComponent>(idCam);
 
-            // Restore the unshaken center before converting screen-space
-            // follow bands. Last frame's shake must not steer the camera.
             windowManager.SetWorldScale(cameraComponent.worldUnitsPerPixel);
             windowManager.SetWorldCenter(cameraComponent.position);
 
@@ -119,17 +115,7 @@ public:
                                                         cameraComponent.maxPosition.y);
             }
 
-            // Sample and advance once per camera frame, even without a
-            // follower, and return exactly to the base position on expiry.
-            Point2D displayedPosition = cameraComponent.position;
-            if (entities.template HasComponent<CameraShake>(idCam)) {
-                CameraShake& shake = entities.template GetComponent<CameraShake>(idCam);
-                displayedPosition += shake.GetOffset();
-                if (--shake.frameLimit <= 0) {
-                    entities.template RemoveComponent<CameraShake>(idCam);
-                }
-            }
-            windowManager.SetWorldCenter(displayedPosition);
+            windowManager.SetWorldCenter(cameraComponent.position);
         }
         return kContinue;
     }

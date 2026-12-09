@@ -54,10 +54,6 @@ public:
                         --physics.impactSoundCooldownFrames;
                 }
             }
-
-            // Collision flags are now cleared by CollisionSystem instead of
-            // here. InputSystem needs last frame's flags before CollisionSystem
-            // runs, and CollisionSystem needs them to detect a fresh landing.
         }
 
         return kContinue;

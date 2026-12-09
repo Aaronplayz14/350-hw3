@@ -2,9 +2,7 @@
 
 #include "MathUtil.h"
 
-// Keep legacy includes working; follower and shake have dedicated headers.
 #include "CameraFollowerComponent.h"
-#include "CameraShakeComponent.h"
 
 namespace ECSEngine {
 

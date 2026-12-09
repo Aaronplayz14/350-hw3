@@ -22,23 +22,21 @@
 #include "GravitySystem.h"
 #include "GravityControlSystem.h"
 #include "InputComponent.h"
-#include "InputSystem.h"
+#include "Keyboard.h"
 #include "MovementSystem.h"
 #include "OutOfBoundsSystem.h"
 #include "PhysicsComponent.h"
 #include "PixelFont.h"
 #include "Scene.h"
-#include "SpawnSystem.h"
 #include "SpriteAtlas.h"
 #include "SpriteSystem.h"
 
 namespace RollingGame {
 
 #define ROLLING_GAME_COMPONENTS ECSEngine::LocationComponent, ECSEngine::MovementComponent, \
-    ECSEngine::CollisionComponent, ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, \
+    ECSEngine::CollisionComponent, ECSEngine::SpriteComponent, \
     ECSEngine::CameraComponent, ECSEngine::CameraFollower, ECSEngine::InputComponent, \
-    ECSEngine::GravityComponent, ECSEngine::CameraShake, ECSEngine::ScoreComponent, \
-    ECSEngine::RespawnComponent, ECSEngine::PhysicsComponent
+    ECSEngine::GravityComponent, ECSEngine::RespawnComponent, ECSEngine::PhysicsComponent
 
 using GameEngineView = ECSEngine::EngineView<ROLLING_GAME_COMPONENTS>;
 using GameSceneView = ECSEngine::SceneView<ROLLING_GAME_COMPONENTS>;
@@ -622,13 +620,7 @@ inline void RegisterGameplaySounds(const std::shared_ptr<GameSceneView>& scene) 
     RegisterSoundIfAvailable(sounds, "fastspeed.mp3", "fastspeed");
     RegisterSoundIfAvailable(sounds, "levelfinish.mp3", "levelfinish");
     RegisterSoundIfAvailable(sounds, "spiringsound.mp3", "spring");
-    RegisterSoundIfAvailable(sounds, "sfx_jump.ogg", "jump");
-    RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "jump-high");
     RegisterSoundIfAvailable(sounds, "sfx_jump-high.ogg", "ricochet");
-    RegisterSoundIfAvailable(sounds, "error_008.ogg", "error");
-    RegisterSoundIfAvailable(sounds, "footstep_grass_003.ogg", "footstep-grass");
-    RegisterSoundIfAvailable(sounds, "footstep_snow_001.ogg", "footstep-snow");
-    RegisterSoundIfAvailable(sounds, "sfx_gem.ogg", "gem");
     if (sounds.HasSound("ricochet")) sounds.SetVolume("ricochet", 55.0f);
 }
 
