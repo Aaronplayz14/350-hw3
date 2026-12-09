@@ -526,19 +526,24 @@ private:
         }
 
         ballLocation.loc += normal * penetration;
-        const float normalSpeed = ballMovement.velocity.Dot(normal);
+        Point2D resolvedVelocity = ballMovement.velocity;
+        const float normalSpeed = resolvedVelocity.Dot(normal);
         if (normalSpeed < 0.0f) {
             if (std::fabs(normalSpeed) < 1.0f) {
-                ballMovement.velocity -= normal * normalSpeed;
+                resolvedVelocity -= normal * normalSpeed;
             } else {
                 const float restitution = std::clamp(physics.restitution, 0.0f, 1.0f);
-                ballMovement.velocity -= normal * ((1.0f + restitution) * normalSpeed);
+                resolvedVelocity -= normal * ((1.0f + restitution) * normalSpeed);
             }
         }
-        const float remainingNormalSpeed = ballMovement.velocity.Dot(normal);
-        const Point2D tangent = ballMovement.velocity - normal * remainingNormalSpeed;
+        const float remainingNormalSpeed = resolvedVelocity.Dot(normal);
+        const Point2D tangent = resolvedVelocity - normal * remainingNormalSpeed;
         const float friction = std::clamp(physics.surfaceFriction, 0.0f, 1.0f);
-        ballMovement.velocity -= tangent * (1.0f - friction);
+        resolvedVelocity -= tangent * (1.0f - friction);
+        if (surfaceCollision.preserveHorizontalVelocity) {
+            resolvedVelocity.x = ballMovement.velocity.x;
+        }
+        ballMovement.velocity = resolvedVelocity;
 
         if (normal.y < -0.5f) ballCollision.onGround = 1;
         else if (normal.y > 0.5f) ballCollision.onCeiling = 1;
