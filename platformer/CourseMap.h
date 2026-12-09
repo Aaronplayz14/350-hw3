@@ -69,6 +69,8 @@ struct CourseMap {
  * `P` for the player marker, and `F` for the goal marker. The legacy spelling
  * `atlus.png` is normalized to `atlas.png` while reading.
  *
+ * Implemented with the help of AI.
+ *
  * @param path Path to the map file.
  * @return Owning value containing the map dictionary, terrain, bounds, and
  *         player and goal positions.

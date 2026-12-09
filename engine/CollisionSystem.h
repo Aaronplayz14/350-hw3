@@ -440,6 +440,8 @@ private:
                 vertices[3] = Point2D(surfaceBounds.topLeft.x,
                                       surfaceBounds.topLeft.y + surfaceBounds.height);
             } else {
+                // Use the stored vertices for triangular and trapezoidal terrain.
+                // Implemented with the help of AI.
                 count = surfaceCollision.shape == CollisionShape::Triangle ? 3 : 4;
                 const auto& position =
                     entities.template GetComponent<LocationComponent>(surfaceID).loc;
@@ -518,6 +520,8 @@ private:
         const Point2D tangent = resolvedVelocity - normal * remainingNormalSpeed;
         const float friction = std::clamp(physics.surfaceFriction, 0.0f, 1.0f);
         resolvedVelocity -= tangent * (1.0f - friction);
+        // Preserve horizontal momentum at spring contacts.
+        // Implemented with the help of AI.
         if (surfaceCollision.preserveHorizontalVelocity) {
             resolvedVelocity.x = ballMovement.velocity.x;
         }

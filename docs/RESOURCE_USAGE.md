@@ -1,4 +1,4 @@
-# Resource usage and engine APIs
+# Engine APIs and resource usage
 
 This document summarizes the engine ownership and resource-lifetime rules used
 by Gravity Shift. A resource handle belongs to the manager that created it;
@@ -96,9 +96,9 @@ of the same type.
 | `SpriteComponent` | Sprite handle, bounds, layer, shader, animation, flip, and parallax settings. |
 | `RespawnComponent` | Position restored after damage or falling out of the course. |
 
-Gameplay simulation values are tuned per frame at 30 FPS. Gravity, velocity,
-friction, restitution, spring timing, and animation timing assume that update
-rate.
+Gravity, velocity, friction, restitution, and frame-based sprite animations
+are tuned for 30 FPS. An activated spring displays its alternate sprite for
+500 milliseconds of elapsed time.
 
 ## Sprites, animation, and shaders
 

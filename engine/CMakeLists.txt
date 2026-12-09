@@ -31,6 +31,8 @@ set(ECS_ENGINE_FILES
     SpriteAtlas.h
 )
 
+# Removed unused entries from the component and system build lists.
+# Implemented with the help of AI.
 set(ECS_COMPONENT_FILES
     Component.h
     CameraComponent.h
