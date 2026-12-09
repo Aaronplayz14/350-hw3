@@ -18,6 +18,10 @@ struct SpriteComponent {
     int layer = 0;
     std::string shaderName;
     float parallaxFactor = 1.0f;
+    // Horizontal and vertical parallax can differ. Background layers use 0 for
+    // Y so the sky/hills/ground bands stay pinned vertically while the camera
+    // scrolls, while still easing horizontally behind the world.
+    float parallaxFactorY = 1.0f;
     bool flipX = false;
     SpriteID idleTextureID = 0;
     bool animationEnabled = true;
