@@ -1,0 +1,188 @@
+﻿Proposed Game Design: 2D Physics Based Ball Rolling Platformer
+
+
+Inspiration: Super Monkey Ball 1 & 2 (Gamecube)
+
+
+Concept:
+* Player moves ball around level by changing the direction of gravity
+* Player completes level by passing through end goal
+* Game should consist on roughly ten levels with an average length of 30 sec each
+   * May need to add more levels to reach 5 min of gameplay
+
+
+Player (Ball):
+* Visually consists of:
+   * A circle outline sprite with transparent centre for the ball
+      * Around 1.5 in-game tiles in diameter
+      * Preferably consists of two different colours (split down the middle, not strictly required)
+      * Centre filled in by semi-transparent shader (see shaders section for details)
+   * An animated player avatar
+      * Around 1 in-game tile in size (should fit fully inside ball)
+      * Pinned to centre of ball
+      * Should be behind semi-transparent shader
+      * Animated walk cycle, with frequency and direction based on horizontal velocity
+      * May need to be separate entity from ball (though should still move 1-to-1 with ball as if pinned to it)
+
+
+Controls:
+* Gravity snaps to predetermined angles based on arrow key and space bar inputs
+   * Left/right arrow keys: Slight tilt (< 22.5° from neutral)
+   * Left/right arrow keys + Spacebar: Hard tilt (> 22.5°, < 45° from neutral)
+   * Specific angle values can be fine tuned for game feel
+   * Pressing both left and right at the same time should cancel them out
+* Esc should open pause menu
+
+
+Camera:
+* Simplest option: 1-to-1 tracking without camera tilt
+   * Would track center of ball
+   * Should go with this initially to prioritize other features
+* Optional refinements (if there is time):
+   * Camera tilt matching gravity
+      * Might adversely affect sprite quality when off axis
+      * Might be overly complicated to implement without breaking other systems (such as ball rotation)
+      * Could be visually jarring
+   * Camera shake for higher velocity collisions
+
+
+User Interface:
+* If camera tilt is not added, a rotating arrow should be included in the top left conner to indicate direction of gravity
+
+
+Level Features:
+* Platforms (flat and sloped)
+   * Can use sprite sheet from Project 2
+   * Two steepness of slopes: 22.5° and 45°
+* Goal flag
+   * Ball overlapping (colliding) with flag completes the level
+* Out of bounds zone
+   * Falling below the stage should reset ball back to start of level
+* Bumpers (potential)
+   * When collided with, increases velocity instead of ball instead of decreasing it
+* Moving platforms (potential)
+   * Moves back and between two different points 
+   * Should ease into and out of endpoints
+   * Are NOT considered dynamic despite moving (ie collisions shouldn’t affect movement
+   * Unsure how they would be encoded into map files, or if they should be at all
+
+
+Physics:
+* Collisions
+   * Collision system should be able to properly handle collisions between the ball (circle) and:
+      * Flat platforms/walls (rectangles)
+      * Sloped platforms (triangles)
+      * Bumpers (if added)
+      * Moving platforms (if added)
+   * Ball should bounce off other object at the appropriate angle with slightly reduced velocity
+* Friction
+   * Ball should very gradually slow down when rolling on a flat surface with unchanged gravity
+* Rotation
+   * Ball needs a rotation value to represent rotational position (either as a new component or integrated into existing component)
+   * Ball needs to change rotational position as it rolls 
+      * Simple option: Change rotational position based on x-coordinate
+         * Easier to implement
+         * Would likely lead to weird visual ticks (ie. rotation speed changing mid air)
+         * Still probably good enough for our purposes
+      * Complex option: Collision/physics based 
+         * WAY more complicated to implement
+         * Would likely need a stored rotational velocity value and equivalent system
+         * Change to rotational velocity calculated on collision
+         * Could potentially be more visually accurate
+         * More than likely not worth it to implement
+
+
+Scenes: 
+* Main menu / level select
+* Level scene
+* Pause screen
+   * Continue, Restart, and Quit (to level select)
+   * Halts level scene
+
+
+Shader Usage:
+* Shader to fill in transparent circle (ball)
+   * Semi-transparent
+   * Consisting of two colours split down the middle
+   * Needs rotation value of ball as uniform to change angle of split
+* Ideas for other shader usage (one other needed):
+   * Fullscreen shader upon level completion
+   * Additional shader effect around goal
+   * ???
+
+
+Parallax:
+* Background layer (Sky, sun, clouds)
+   * Stationary: X parallax factor = 0.0, Y parallax factor = 0.0
+* Middleground layer (Background terrain)
+   * Slight horizontal movement: X parallax factor ~ 0.25, Y parallax factor = 0.0
+* Foreground layer (Level)
+   * Full movement: X parallax factor = 1.0, Y parallax factor = 1.0
+
+
+Animation:
+* Player avatar in ball should have animated walk cycle, with frequency and direction based on player/ball horizontal velocity
+* Goal flag can animate between two sprite to simulate flapping in the wind
+
+
+Sounds:
+* Impact sound for medium/high speed collisions
+* Level completion fanfare
+* Sound for rolling on ground (if we find one that sounds good)
+* Music (optional)
+
+
+TODO:
+
+Make and test additional levels
+Test sloped tiles
+Test spike tiles
+Add and test springboard tiles
+Zoom out camera and expand background to compensate
+Reverse ball rotation direction
+Refine avatar animation
+Replace gravity direction UI with green arrow sprite
+Adjust colour of text to better contrast against background
+Add ricochet sound effect when bouncing off of surface at high speed
+Transition back to level select after course completion and fanfare
+
+
+------------------------------------------------------------------------
+IMPLEMENTATION NOTES - CONTROLS / PHYSICS FIXES (2026-12-07)
+
+Three issues were found while checking the controls and physics against this
+design.
+
+1. Fixed simulation rate (30 FPS)
+   Files: engine/ECSEngine.h
+   Change: the window now calls setFramerateLimit(30) alongside
+   setKeyRepeatEnabled(false).
+   What it does: gravity, friction, and restitution are stored as per-frame
+   values following the HW2 convention. An uncapped loop made the same
+   constants accelerate the ball and drain its speed much faster on
+   high-refresh machines, so the tuned tilt feel and "very gradual" friction
+   were not reproducible. The 30 FPS cap keeps the simulation consistent and
+   matches the values the controls were tuned against.
+
+2. Input stays synchronized across scenes
+   Files: engine/ECSEngine.h
+   Change: ProcessEvents / SetKeyState now copy and update every scene's
+   InputComponent, not only the top scene's.
+   What it does: previously, keys held when the pause menu opened (for
+   example, hold Right, press Esc, release Right while paused) were never seen
+   as released by the paused level. On Continue the level still thought Right
+   was down, so gravity stayed tilted. Updating all scenes keeps key-down and
+   key-up state correct while paused and also removes stale menu keys after
+   returning from a level.
+
+3. Out-of-bounds reset
+   Files: engine/OutOfBoundsSystem.h (new), engine/CMakeLists.txt,
+   platformer/GameScenes.h
+   Change: added OutOfBoundsSystem, which returns any entity with a
+   RespawnComponent to its spawn when its location.y passes a level-supplied
+   bound. The placeholder level uses kPreviewOutOfBoundsY = 520. The reset
+   also clears velocity, contact flags, and ball rotation.
+   What it does: implements this design requirement:
+   "Out of bounds zone - Falling below the stage should reset ball back to
+   start of level." Previously the ball could roll off the preview platform
+   and fall forever.

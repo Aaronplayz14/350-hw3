@@ -1,0 +1,203 @@
+
+Project #3 is a continuation of Project #2 and should be completed in the same teams. But, be sure to move to the new repository for this assignment.
+
+Setup: 
+The TAs will post a repository where you turn in this project.
+Your final project needs to compile and run on the lab machines, as this is where they will be tested and will be the standard for evaluation.
+Main game engine implementation:
+Scene.h:
+What was your ECS Engine in part #2 is going to become a Scene in part #3. Scenes will allow you to independently code different parts of your game and run them simultaneously. Each scene will have its own managers, with two additional managers - a shader manager and a system manager. Your scene may need additional functionality. You have the flexibility to use the interfaces here and/or to take leeway to make changes as needed to do so.
+
+A Scene is initialized with a shared pointer to the window, and receives a reference to the engine view when it is asked to run. The Run function should be asking the SystemManager to run all of the systems that are installed given the engine and the scene. You will need to take all systems out of the engine code from the last assignment and build them into systems.
+
+enum tSceneReturn {
+	kSceneContinue, kSceneDone
+};
+
+template <typename... Components>
+class SceneView {
+public:
+	virtual EntityManager<Components...> &GetEntityManager() = 0;
+	virtual WindowManager &GetWindowManager() = 0;
+	virtual SystemManager<Components...> &GetSystemManager() = 0;
+	virtual tSceneReturn DoOneFrame(EngineView<Components...> *engine) = 0;
+};
+
+template <typename... Components>
+class ECSScene : public SceneView<Components...>
+{
+public:
+	EntityManager<Components...> &GetEntityManager() override
+	{
+		return mEntityManager;
+	}
+	WindowManager &GetWindowManager() override
+	{
+		return mWindowManager;
+	}
+	SystemManager<Components...> &GetSystemManager() override
+	{
+		return mSystemManager;
+	}
+	[[nodiscard]] tSceneReturn DoOneFrame(EngineView<Components...> *engine) override
+	{
+		if (mSystemManager.Run(engine, this) == kExit)
+			return kSceneDone;
+		return kSceneContinue;
+	}
+private:
+	template <typename... T>
+	friend class ECSEngine;
+	ECSScene(WindowManager &windowManager)
+	:mWindowManager(windowManager.GetWindow())
+	{}
+	EntityManager<Components...> mEntityManager;
+	SystemManager<Components...> mSystemManager;
+	WindowManager mWindowManager;
+};
+
+
+ECSEngine.h:
+Your ECS Engine will now have minimal code. It will be initialized with the size and name of the window and be given any initial scenes. Then, when it is run, it continually runs the top scene. When all scenes are complete, it returns. The engine will be responsible for the final display call on the window.
+
+You can determine the semantics of how multiple scenes are handled. In particular you can decide whether they show through the layers below or not and whether the layers below keep running. (This could also be something that is in the Scene API indicating whether a Scene pauses when it loses focus and whether it should be drawn under the current scene.)
+
+template <typename... Components>
+class ECSEngine : public EngineView<Components...>
+{
+public:
+	// ...
+	std::shared_ptr<SceneView<Components...>> GetScene() override
+	{
+		return mScenes.back();
+	}
+	std::shared_ptr<SceneView<Components...>> MakeScene() override
+	{
+		auto ptr = new ECSScene<Components...>(mWindowManager);
+		return std::shared_ptr<ECSScene<Components...>>(ptr);
+	}
+	void AddScene(std::shared_ptr<SceneView<Components...>> scene) override
+	{
+		mNewScenes.push_back(scene);
+	}
+	void PopScene()
+	{
+		mScenes.pop_back();
+	}
+	// ...
+};
+
+
+
+Game Engine Resource Managers
+You will need two additional managers in your game, and one manager will be enhanced.
+
+SystemManager.h/.cpp
+The SystemManager is unchanged from the previous project, but our System API will change to allow resources to come from either the Engine or the Scene.
+
+template <typename... Components>
+class System {
+public:
+	virtual tSystemReturn Run(EngineView<Components...> *engine, SceneView<Components...> *scene) = 0;
+	virtual const std::string &GetName() const = 0;
+};
+
+
+
+ShaderManager.h/.cpp
+The shader manager acts much like our other managers with the ability to register a shader and to load a shader for later use.
+
+class ShaderManager
+{
+public:
+	ShaderManager() = default;
+	~ShaderManager() = default;
+	void RegisterShader(const std::string &shaderPath, const std::string &shaderName);
+	sf::Shader *GetShader(const std::string &shaderName);
+private:
+	std::unordered_map<std::string, sf::Shader> mShaders;
+};
+
+
+SpriteManager.h/.cpp
+
+The sprite manager will be enhanced in this assignment to automatically load sprites into a single sprite sheet. The RegisterTexture call should now load and copy the sprite into a single internal sprite sheet / texture that will hold all the sprites being used in the game. This will be needed for your sprite system which will then be able to build a vertex array and draw all sprites using the same shader in a single call.
+
+using SpriteID = size_t;
+class SpriteManager
+{
+public:
+	SpriteManager();
+	~SpriteManager() = default;
+	[[nodiscard]] SpriteID RegisterTexture(const std::string &texturePath, const Rect &sourceRect);
+	sf::Sprite &GetSprite(SpriteID id);
+	sf::Texture &GetTexture() { return mTexture; }
+private:
+	int mRowMinY, mRowMaxY, mColMinX;
+	sf::Texture mTexture;
+	std::unordered_map<std::string, SpriteID> mSpriteMap;
+	std::vector<sf::Sprite> mSprites;
+};
+
+
+Game Component Changes
+You may need new components for your new design. Minimally you will need to update your SpriteComponent:
+SpriteComponent
+The sprite component needs to additional store the layer of each sprite and the shader for each sprite. You will additionally need to be able to animate your sprites. You can choose how to design this. For instance, you could store separate SpriteIDs for each animation and change the SpriteID in the sprite component to perform the animation. Or, you can store animation information directly in the SpriteComponent and handle that animation in the Sprite System.
+Systems
+You will need new systems of your own design for your new game, and you can also re-use systems from the platformer. The one system you will need to update is the sprite system. You need to add particles to the game, but you can do this with a specialized particle system, or by using existing systems to update motion.
+SpriteSystem
+This system draws all entities with a sprite component. Sprites should be draw with parallax layers and optionally with shaders. All sprites should be in the same sprite sheet / texture so they can be drawn using a vertex array instead of using individual sprite drawing calls. The display() function no longer needs to be called on the window, because other drawing may happen elsewhere.
+Minimal behavior specification
+Your game needs to have the following elements:
+At least three scenes, one for the main menu, one for the main gameplay, and one for a pause screen.
+At least two different shaders providing effects on a subset of objects.
+At least three parallax layers that move at different speeds as you move around the world.
+Sprites that animate as you move through the world.
+5 minutes of unique gameplay where you move through and interact with the gameplay world.
+Your game should be a very small complete gameplay experience. This is intended to be something you can add to your portfolio and show off when you are looking for employment.
+Full Scoring Rubric
+[10] In Class Presentation
+
+Each team will have 5 minutes to present their game on the last day of class. Games do not have to be complete, but should have enough done to show off the basic gameplay and any interesting effects that are available with the game. Presentations should be prepared using Google Slides and a link to your presentation should be sent to the professor by midnight the day before the presentation.
+
+Excellent: An excellent presentation will finish with the 5 minute time limit. Enough of the game will be complete to show off compelling gameplay and visuals. Presenters will speak clearly and maintain eye contact with the class during the presentation.
+
+[25] Improved Sprite System
+
+Your sprite system will support parallax, animation, shaders, and draw via a SFML vertex array. Any issues brought up in the previous project with code related to this should be resolved for this project deadline.
+
+Excellent: An excellent code base will correctly implement each of these features. Memory will be handled appropriately with no memory leaks and proper usage of resources documented.
+
+[25] Updated ECS Engine and Scenes
+
+Your game engine will now support different scenes, with each scene containing its own set of managers. You will need to consider how your systems get access to push/pop scenes and write an appropriate API to do so. Any issues brought up in the previous project with code related to this should be resolved for this project deadline.
+
+Excellent: An excellent implementation will be implemented correctly with scene(s) dynamically added when gameplay begins. Clear APIs will be used to allow systems to add new scenes and remove the current scene when needed.
+
+[10] System Manager
+
+Your game engine will now allow players to write their own systems and put them into a scene in the order in which they are used.
+
+Excellent: All systems appropriately overload the proper interface for running. Systems are added to the engine and provide expected behavior without leaking memory.
+
+[15] Gameplay
+
+Your game should have 5 minutes of gameplay and include all of the required minimal behavior listed above.
+
+Excellent: An excellent game would be visually appealing and contain systems that implement clear and correct gameplay. The game should be more complex that flappy birds, but does not need to be significantly more complex. There should be a clear beginning and end, and clear goals to accomplish during play. Excellent shaders will complement and improve gameplay in a meaningful way.
+
+[15] Documentation & Compilation
+
+An excellent entry will have all APIs well-documented, particular with regard to references to resources. The documentation should clearly explain how the resource managers are used and the terms of resource usage. For instance, the scope of any data that is returned and how long it is guaranteed to be valid.
+
+Coding style across the project should be consistent and readable, with consistent naming conventions. Code should compile without warnings and should run on lab machines without error.
+
+An ABOUT.TXT file should be included that has any notes about the implementation, as well as a description of what was implemented by each team member. This should also document any code support provided by AI, or other resources such as stack overflow. (That is, code you didn’t write but got elsewhere.) You must include a log containing a complete transcript of all of the AI queries that were used for your project. 
+
+[15] Bonus Marks
+Two possible bonuses will be available for this project.
+A small bonus will be available at the discretion of the graders for teams that go above and beyond expectations for the project. Examples could be advanced data structures, complex shaders, flocking, etc. Only available if the rest of the project is completely sufficiently well.
+A small bonus will be available for teams that use scenes to implement full views. That is, each scene has its own copy of the window which has its own coordinate system and transforms. More details will be provided shortly describing this.
+
+Any code submitted is subject to a code review and in-person interview with the team. If the submission uses C++ language features or includes code that the team cannot explain, or do not have the coding sources properly documented, the assignment will be re-evaluated and may be subject to a 0 score.
