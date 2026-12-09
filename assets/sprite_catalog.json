@@ -13,6 +13,7 @@
   "terrain.platform_ground": "sprite_183.png",
   "terrain.slope_rising": "sprite-frame-96.png",
   "terrain.slope_falling": "sprite_187.png",
+  "terrain.spring_active": "sprite_129.png",
   "collectible.blue_gem": "sprite_58.png",
   "hazard.spikes": "sprite_127.png",
   "control.escape": "keyboard_escape.png",

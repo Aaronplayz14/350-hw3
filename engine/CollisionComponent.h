@@ -22,6 +22,7 @@ struct CollisionComponent {
     std::uint8_t onLeftWall : 1;
     std::uint8_t onRightWall : 1;
     std::uint8_t resting : 1;   // Fully settled after floor collision resolution
+    std::uint8_t preserveHorizontalVelocity : 1 = 0;
     Rect collisionBox;          // The bounding box for collision detection
     Rect previousCollisionBox;  // The previous bounding box for collision detection
     CollisionShape shape = CollisionShape::Rectangle;
@@ -75,7 +76,8 @@ inline CollisionComponent MakeSlopeCollision(float width, float height,
  * overhangs the sprite by one pixel on both sides; clip it to the tile so a
  * player sliding beside the neighboring wall cannot touch invisible edges.
  * Spike/saw x and uppercase X tiles deal damage and respawn the player on
- * contact. Other solids use their dictionary bounds unchanged.
+ * contact. Spring tiles (S) preserve the ball's horizontal velocity. Other
+ * solids use their dictionary bounds unchanged.
  *
  * @param symbol Map dictionary character.
  * @param bounds Entity-relative dictionary hitbox.
@@ -98,6 +100,7 @@ inline CollisionComponent MakeMapCollision(char symbol, const Rect& bounds,
     CollisionComponent collision{};
     collision.staticEntity = 1;
     collision.doesDamage = symbol == 'x' || symbol == 'X';
+    collision.preserveHorizontalVelocity = symbol == 'S';
     collision.collisionBox = bounds;
     if (symbol == 'x') {
         const float left = std::clamp(bounds.topLeft.x, 0.0F, tileWidth);
