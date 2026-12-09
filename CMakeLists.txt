@@ -25,6 +25,8 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_08.map"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/course_08.map" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_09.map"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/course_09.map" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/course_10.map"
+               "${CMAKE_CURRENT_BINARY_DIR}/assets/course_10.map" COPYONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/assets/sprite_catalog.json"
                "${CMAKE_CURRENT_BINARY_DIR}/assets/sprite_catalog.json" COPYONLY)
 

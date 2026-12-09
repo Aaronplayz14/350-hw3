@@ -48,8 +48,7 @@ constexpr float kRespawnMargin = 8.0f;
 // Level 7's spring should clear the upper platform slightly without reaching
 // the top of the wall on its left. Adjust this one value to tune the launch.
 constexpr float kSpringBounceHeight = 520.0f;
-constexpr int kSpringAnimationFrames = 12;
-constexpr float kSpringMaxStretch = 18.0f;
+constexpr sf::Time kSpringAnimationDuration = sf::milliseconds(500);
 
 struct CourseInfo {
     const char* mapFile;
@@ -65,7 +64,8 @@ inline constexpr std::array kPlayableCourses = {
     CourseInfo{"course_06.map", ""},
     CourseInfo{"course_07.map", ""},
     CourseInfo{"course_08.map", ""},
-    CourseInfo{"course_09.map", ""}
+    CourseInfo{"course_09.map", ""},
+    CourseInfo{"course_10.map", ""}
 };
 inline std::array<bool, kPlayableCourses.size()> gCompletedCourses{};
 
@@ -289,6 +289,7 @@ inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool
         entities.AddComponent(id, LocationComponent{tile.position});
         SpriteComponent sprite;
         sprite.textureID = sprites.RegisterTexture(AssetPath(definition.texture), definition.source);
+        sprite.idleTextureID = sprite.textureID;
         sprite.bounds = Rect(0.0f, 0.0f, course.tileSize.x, course.tileSize.y);
         sprite.layer = 3;
         entities.AddComponent(id, std::move(sprite));
@@ -298,11 +299,8 @@ inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool
         auto collision = MakeMapCollision(tile.symbol, definition.collision,
                                           course.tileSize.x, course.tileSize.y);
         collision.previousCollisionBox = collision.collisionBox + tile.position;
-        if (tile.symbol == 'S') {
-            entities.AddComponent(id, collision);
-            continue;
-        }
-        if (collision.doesDamage || collision.shape != CollisionShape::Rectangle) {
+        if (collision.preserveHorizontalVelocity || collision.doesDamage ||
+            collision.shape != CollisionShape::Rectangle) {
             entities.AddComponent(id, collision);
             continue;
         }
@@ -332,6 +330,9 @@ inline void AddCourseTerrain(GameSceneView& scene, const CourseMap& course, bool
 
 class SpringSystem final : public ECSEngine::System<ROLLING_GAME_COMPONENTS> {
 public:
+    explicit SpringSystem(ECSEngine::SpriteID activeTextureID)
+        : mActiveTextureID(activeTextureID) {}
+
     const std::string& GetName() const override {
         static const std::string name("SpringSystem");
         return name;
@@ -349,7 +350,7 @@ public:
             break;
         }
 
-        std::vector<EntityID> springIDs;
+        const sf::Time now = mClock.getElapsedTime();
         bool touchingSpring = false;
         EntityID launchSpringID = 0;
         bool foundLaunchSpring = false;
@@ -358,7 +359,12 @@ public:
             const EntityID springID = it->GetID();
             if (!entities.HasComponent<SpriteComponent>(springID) ||
                 !entities.HasComponent<LocationComponent>(springID)) continue;
-            springIDs.push_back(springID);
+            const auto animation = mAnimationEnds.find(springID);
+            if (animation != mAnimationEnds.end() && now >= animation->second) {
+                auto& sprite = entities.GetComponent<SpriteComponent>(springID);
+                sprite.textureID = sprite.idleTextureID;
+                mAnimationEnds.erase(animation);
+            }
             if (foundPlayer && entities.HasComponent<LocationComponent>(playerID) &&
                 entities.HasComponent<MovementComponent>(playerID) &&
                 entities.HasComponent<CollisionComponent>(playerID) &&
@@ -399,37 +405,18 @@ public:
             entities.GetComponent<MovementComponent>(playerID).velocity.y =
                 -std::sqrt(2.0f * gravity * kSpringBounceHeight);
             entities.GetComponent<CollisionComponent>(playerID).onGround = 0;
-            mAnimationFramesRemaining[launchSpringID] = kSpringAnimationFrames;
+            entities.GetComponent<SpriteComponent>(launchSpringID).textureID = mActiveTextureID;
+            mAnimationEnds[launchSpringID] = now + kSpringAnimationDuration;
         }
         mWasTouchingSpring = touchingSpring;
 
-        for (const EntityID springID : springIDs) {
-            auto& springSprite = entities.GetComponent<SpriteComponent>(springID);
-            const Rect baseBounds = mBaseBounds.try_emplace(springID, springSprite.bounds).first->second;
-            auto animation = mAnimationFramesRemaining.find(springID);
-            if (animation == mAnimationFramesRemaining.end()) {
-                springSprite.bounds = baseBounds;
-                continue;
-            }
-            const float progress = static_cast<float>(
-                kSpringAnimationFrames - animation->second + 1) /
-                static_cast<float>(kSpringAnimationFrames);
-            const float stretch = kSpringMaxStretch * std::sin(
-                progress * 3.14159265358979323846f);
-            springSprite.bounds = baseBounds;
-            springSprite.bounds.topLeft.y -= stretch;
-            springSprite.bounds.height += stretch;
-            if (--animation->second <= 0) {
-                springSprite.bounds = baseBounds;
-                mAnimationFramesRemaining.erase(animation);
-            }
-        }
         return ::ECSEngine::kContinue;
     }
 
 private:
-    std::unordered_map<ECSEngine::EntityID, ECSEngine::Rect> mBaseBounds;
-    std::unordered_map<ECSEngine::EntityID, int> mAnimationFramesRemaining;
+    ECSEngine::SpriteID mActiveTextureID;
+    sf::Clock mClock;
+    std::unordered_map<ECSEngine::EntityID, sf::Time> mAnimationEnds;
     bool mWasTouchingSpring = false;
 };
 
@@ -1571,7 +1558,9 @@ inline std::shared_ptr<GameSceneView> MakeLevelScene(GameEngineView* engine, int
     systems.AddSystem(std::make_unique<ECSEngine::GravitySystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::MovementSystem<ROLLING_GAME_COMPONENTS>>());
     systems.AddSystem(std::make_unique<ECSEngine::CollisionSystem<ROLLING_GAME_COMPONENTS>>());
-    if (hasSprings) systems.AddSystem(std::make_unique<SpringSystem>());
+    if (hasSprings) {
+        systems.AddSystem(std::make_unique<SpringSystem>(atlas.Get("terrain.spring_active")));
+    }
     systems.AddSystem(std::make_unique<ECSEngine::OutOfBoundsSystem<ROLLING_GAME_COMPONENTS>>(
         course.bottom + kRespawnMargin));
     systems.AddSystem(std::make_unique<BallAvatarFollowSystem>());
