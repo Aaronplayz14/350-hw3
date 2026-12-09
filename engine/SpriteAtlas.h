@@ -15,6 +15,17 @@ namespace ECSEngine {
  * and stable semantic aliases as SpriteIDs in a scene's SpriteManager. */
 class SpriteAtlas {
 public:
+    /**
+     * @brief Registers atlas frames and semantic aliases in a scene's sprite manager.
+     * The atlas keeps only name-to-ID values; the SpriteManager owns the
+     * registered sprites and texture after this object is destroyed.
+     * @param sprites Manager that receives the registered frames.
+     * @param imagePath Packed sprite-sheet image path.
+     * @param metadataPath SpriteSheetGen JSON containing frame rectangles.
+     * @param catalogPath JSON mapping semantic names to frame names.
+     * @throws std::runtime_error when a file cannot be read, no frames are
+     *         found, or an alias refers to an unknown frame.
+     */
     SpriteAtlas(SpriteManager& sprites, const std::string& imagePath,
                 const std::string& metadataPath, const std::string& catalogPath) {
         const std::string metadata = ReadFile(metadataPath);
@@ -45,6 +56,8 @@ public:
         }
     }
 
+    /// @brief Returns the manager-local ID for a frame or semantic alias.
+    /// @throws std::out_of_range when name is not in the atlas or catalog.
     [[nodiscard]] SpriteID Get(const std::string& name) const {
         const auto found = mSpriteIDs.find(name);
         if (found == mSpriteIDs.end())
@@ -52,10 +65,12 @@ public:
         return found->second;
     }
 
+    /// @brief Returns whether a frame name or semantic alias is registered.
     [[nodiscard]] bool Contains(const std::string& name) const {
         return mSpriteIDs.find(name) != mSpriteIDs.end();
     }
 
+    /// @brief Returns the number of frame names and aliases available by name.
     [[nodiscard]] std::size_t GetSpriteCount() const { return mSpriteIDs.size(); }
 
 private:

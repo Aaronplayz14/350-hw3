@@ -39,16 +39,12 @@ contributed the scene and gameplay systems that use those maps.
 
 AI and other resources
 ----------------------
-Aaron used OpenAI Codex for implementation and documentation assistance on
-major engine, sprite, shader, menu, physics, camera, spring, particle, audio,
-asset, and documentation sections.
-
-Travis used ChatGPT/Codex for implementation and documentation assistance on
-version-2 map loading, map-based terrain and marker placement, course selection,
-course-map build copies, slope collision, spring animation and momentum, and
-removal of unused assets, components, and systems. Source comments mark the
-assisted portions of shared code. docs/TRAVIS_CODEX_QUERIES.txt records the
-project prompts from Travis's available Codex conversation.
+The team used OpenAI Codex and ChatGPT for implementation and documentation
+assistance on major engine and gameplay work, including scene management,
+sprites and shaders, physics, course-map loading, course selection, visual
+effects, audio, and resource documentation. Major assisted sections are marked
+in source comments. The team is responsible for reviewing and integrating this
+assistance.
 
 The project began from the University of Alberta CMPUT 350 course starter code.
 It uses SFML 3.1.0 and its bundled or fetched dependencies. Their license files

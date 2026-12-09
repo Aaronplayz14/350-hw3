@@ -15,8 +15,11 @@ template <typename... Components>
 class System {
 public:
     virtual ~System() = default;
+    /// @brief Runs one update/draw pass using borrowed engine and scene views.
+    /// Do not retain either pointer after this call; kExit ends the scene frame.
     virtual tSystemReturn Run(EngineView<Components...>* engine,
                              SceneView<Components...>* scene) = 0;
+    /// @brief Returns the system's display name, used when it requests exit.
     virtual const std::string& GetName() const = 0;
 };
 
@@ -48,13 +51,16 @@ public:
         }
         return true;
     }
-    /// @brief Appends a system; null pointers are ignored.
+    /// @brief Takes ownership of a system and appends it to this scene's run order.
+    /// Null pointers are ignored. Do not add systems while Run() is traversing the list.
     void AddSystem(std::unique_ptr<System<Components...>>&& system) {
         if (system) mSystems.push_back(std::move(system));
     }
     /// @brief Destroys all systems owned by this scene.
     void ClearSystems() { mSystems.clear(); }
+    /// @brief Returns the number of systems currently owned by this manager.
     [[nodiscard]] std::size_t GetSystemCount() const { return mSystems.size(); }
+    /// @brief Returns true when the manager contains no systems.
     [[nodiscard]] bool Empty() const { return mSystems.empty(); }
 
 private:
