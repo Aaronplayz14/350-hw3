@@ -41,15 +41,14 @@ public:
      * Defers collected-star removal until pair traversal has finished.
      *
      * @param engine Borrowed managers, valid throughout this call.
-     * @return kContinue after updating contacts, sounds, score, and entities.
+     * @return kContinue after updating contacts, sounds, and entities.
      */
     //-------------------------------------------------------------------
     tSystemReturn Run(EngineView<Components...>* engine, SceneView<Components...>* scene) override {
         EntityManager<Components...>& entities = scene->GetEntityManager();
         const std::size_t entityCount = entities.GetEntityCount();
 
-        // InputSystem consumes the preceding frame's flags. Clear them only
-        // after it has run, while preserving ground state for landing audio.
+        // Save last frame's contacts for resolving seams before clearing them.
         std::vector<PreviousFlags> previousFlags(entityCount);
         std::vector<std::uint8_t> pendingStarRemoval(entityCount, 0);
         for (EntityID id = 0; id < entityCount; ++id) {
@@ -94,19 +93,10 @@ public:
                     const EntityID dynamicID = firstCollision.staticEntity ? second : first;
                     const EntityID staticID = firstCollision.staticEntity ? first : second;
 
-                    // Spawner tiles are solid level geometry for the player,
-                    // but stars must fall through their source tile instead
-                    // of bouncing and becoming parked on top of it.
-                    const Entity* dynamicEntity = entities.GetEntity(dynamicID);
-                    if (dynamicEntity != nullptr && dynamicEntity->GetName() == "star" &&
-                        entities.template HasComponent<SpawnComponent>(staticID)) {
-                        continue;
-                    }
                     ResolveStaticDynamic(engine, entities, dynamicID, staticID, overlap,
                                          previousFlags[dynamicID]);
                 } else if (!firstCollision.staticEntity) {
-                    ResolveDynamicPair(engine, entities, first, second, overlap,
-                                       pendingStarRemoval);
+                    ResolveDynamicPair(entities, first, second, overlap, pendingStarRemoval);
                 }
             }
         }
@@ -140,8 +130,6 @@ private:
     static constexpr float kStarRestHorizontalSpeed = 1.0F;
     static constexpr float kMinStarSpeed = 0.1F;
     static constexpr float kSideEpsilon = 0.01F;
-    static constexpr int kShakeFrames = 14;
-    static constexpr float kMaxShakeMagnitude = 4.0F;
 
     enum class CollisionSide { Left, Right, Top, Bottom };
 
@@ -308,10 +296,10 @@ private:
     //-------------------------------------------------------------------
     /**
      * @brief Separates a moving entity from a static tile and updates contact state.
-     * Handles damage respawning, landing audio, star settling, and impact shake.
+     * Handles damage respawning and star settling.
      *
      * @param overlap Positive intersection of the current world boxes.
-     * @param previousFlags Last frame's contacts, used for event detection.
+     * @param previousFlags Last frame's contacts, used to resolve tile seams.
      */
     //-------------------------------------------------------------------
     static void ResolveStaticDynamic(EngineView<Components...>* engine,
@@ -348,13 +336,9 @@ private:
 
         if (isPlayer && staticCollision.doesDamage) {
             RespawnPlayer(entities, dynamicID);
-            PlaySoundIfPresent(engine, "error");
             return;
         }
 
-        const float impactSpeed = side == CollisionSide::Left || side == CollisionSide::Right
-                                      ? std::fabs(dynamicMovement.velocity.x)
-                                      : std::fabs(dynamicMovement.velocity.y);
         switch (side) {
             case CollisionSide::Left:
                 dynamicLocation.loc.x = staticBounds.topLeft.x -
@@ -372,9 +356,6 @@ private:
                 dynamicLocation.loc.y = staticBounds.topLeft.y -
                     dynamicCollision.collisionBox.topLeft.y - dynamicCollision.collisionBox.height;
                 dynamicCollision.onGround = 1;
-                if (isPlayer && !previousFlags.onGround && dynamicMovement.velocity.y > 0.5F) {
-                    PlaySoundIfPresent(engine, "footstep-grass");
-                }
                 ResolveVelocity(dynamicMovement, isStar, false, true);
                 break;
             case CollisionSide::Bottom:
@@ -389,9 +370,6 @@ private:
             dynamicCollision.resting = dynamicCollision.onGround &&
                                       dynamicMovement.velocity.x == 0.0F &&
                                       dynamicMovement.velocity.y == 0.0F;
-        }
-        if (isPlayer && impactSpeed > 3.0F && !HadContactOnSide(previousFlags, side)) {
-            TriggerScreenShake(entities, side, impactSpeed);
         }
     }
 
@@ -551,16 +529,6 @@ private:
         else if (normal.x > 0.5f) ballCollision.onLeftWall = 1;
     }
 
-    static bool HadContactOnSide(const PreviousFlags& flags, CollisionSide side) {
-        switch (side) {
-            case CollisionSide::Left: return flags.onRightWall != 0;
-            case CollisionSide::Right: return flags.onLeftWall != 0;
-            case CollisionSide::Top: return flags.onGround != 0;
-            case CollisionSide::Bottom: return flags.onCeiling != 0;
-        }
-        return false;
-    }
-
     //-------------------------------------------------------------------
     /**
      * @brief Stops a player on the collision axis or damps a star's rebound.
@@ -601,11 +569,10 @@ private:
      * Only approaching stars exchange velocities.
      *
      * @param pendingStarRemoval Marks stars for removal after pair traversal.
-     * @return None; positions, velocities, score, and sounds may change.
+     * @return None; positions and velocities may change.
      */
     //-------------------------------------------------------------------
-    static void ResolveDynamicPair(EngineView<Components...>* engine,
-                                   EntityManager<Components...>& entities, EntityID first,
+    static void ResolveDynamicPair(EntityManager<Components...>& entities, EntityID first,
                                    EntityID second, const Rect& overlap,
                                    std::vector<std::uint8_t>& pendingStarRemoval) {
         const Entity* firstEntity = entities.GetEntity(first);
@@ -617,7 +584,6 @@ private:
 
         if ((firstPlayer && secondStar) || (secondPlayer && firstStar)) {
             pendingStarRemoval[firstPlayer ? second : first] = 1;
-            PlaySoundIfPresent(engine, "gem");
             return;
         }
 
@@ -683,40 +649,6 @@ private:
         collision.onCeiling = 0;
         collision.onLeftWall = 0;
         collision.onRightWall = 0;
-    }
-
-    //-------------------------------------------------------------------
-    /**
-     * @brief Starts a bounded directional shake on the first camera entity.
-     * Retains a stronger visible shake; amplitude scales with impact speed.
-     *
-     * @param side Collision direction used for the shake axis and sign.
-     * @param impactSpeed Absolute pre-resolution velocity on the collision axis.
-     */
-    //-------------------------------------------------------------------
-    static void TriggerScreenShake(EntityManager<Components...>& entities, CollisionSide side,
-                                   float impactSpeed) {
-        const float magnitude = std::min(kMaxShakeMagnitude, impactSpeed * 0.18F);
-        Point2D offset;
-        switch (side) {
-            case CollisionSide::Left: offset.x = magnitude; break;
-            case CollisionSide::Right: offset.x = -magnitude; break;
-            case CollisionSide::Top: offset.y = magnitude; break;
-            case CollisionSide::Bottom: offset.y = -magnitude; break;
-        }
-
-        for (EntityID id = 0; id < entities.GetEntityCount(); ++id) {
-            if (entities.IsValid(id) && entities.template HasComponent<CameraComponent>(id)) {
-                if (entities.template HasComponent<CameraShake>(id)) {
-                    const CameraShake& current = entities.template GetComponent<CameraShake>(id);
-                    const Point2D currentOffset = current.GetOffset();
-                    if (currentOffset.Dot(currentOffset) > offset.Dot(offset)) return;
-                }
-                entities.template AddComponent<CameraShake>(id,
-                    CameraShake{kShakeFrames, offset, kShakeFrames});
-                return;
-            }
-        }
     }
 
     static void DampStarVelocity(MovementComponent& movement) {

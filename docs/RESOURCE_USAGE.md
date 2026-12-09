@@ -55,9 +55,7 @@ it and reveals course select, where Enter can launch a course to replay.
 The level scene runs collision history, gravity controls, gravity, movement,
 collision response, optional spring behavior, out-of-bounds recovery, avatar
 following, camera, sprite drawing, confetti, and course completion in that
-order. The pause scene draws a static level snapshot and its menu. The engine's
-legacy `InputSystem`, `ScoreSystem`, and `SpawnSystem` are not installed in
-these game scenes.
+order. The pause scene draws a static level snapshot and its menu.
 
 ## Window and scene coordinates
 
@@ -95,10 +93,8 @@ of the same type.
 | `CollisionComponent` | Collision shape and bounds, previous-frame box, contact flags, and damage/static tags. |
 | `InputComponent` | Current and previous key states updated by the engine and read by controls/menus. |
 | `CameraComponent` / `CameraFollower` | Camera position, scale, follow bands, bounds, and target entity. |
-| `CameraShake` | Temporary camera display offset and remaining frame count. |
 | `SpriteComponent` | Sprite handle, bounds, layer, shader, animation, flip, and parallax settings. |
 | `RespawnComponent` | Position restored after damage or falling out of the course. |
-| `ScoreComponent` / `SpawnComponent` | Legacy engine features retained in the component pack; their systems are not used by current scenes. |
 
 Gameplay simulation values are tuned per frame at 30 FPS. Gravity, velocity,
 friction, restitution, spring timing, and animation timing assume that update

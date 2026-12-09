@@ -1,9 +1,7 @@
 #pragma once
 
-// Named scancode table used by
-// InputComponent and InputSystem. The integer values intentionally follow the
-// sf::Keyboard::Scancode ordering. Gameplay currently reads Key::Right,
-// Key::Left, Key::Down, Key::Z (jump), and Key::C (dash).
+// Named scancodes for indexing the key states in InputComponent.
+// The integer values follow the sf::Keyboard::Scancode ordering.
 namespace ECSEngine {
 
 namespace Key {

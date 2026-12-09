@@ -35,7 +35,6 @@ set(ECS_COMPONENT_FILES
     Component.h
     CameraComponent.h
     CameraFollowerComponent.h
-    CameraShakeComponent.h
     CollisionComponent.h
     InputComponent.h
     LocationComponent.h
@@ -43,22 +42,17 @@ set(ECS_COMPONENT_FILES
     GravityComponent.h
     PhysicsComponent.h
     RespawnComponent.h
-    ScoreComponent.h
-    SpawnComponent.h
     SpriteComponent.h
 )
 
 set(ECS_SYSTEM_FILES
     CameraSystem.h
-    ScoreSystem.h
     SpriteSystem.h
     CollisionSystem.h
     CollisionLateSystem.h
-    SpawnSystem.h
     MovementSystem.h
     GravitySystem.h
     GravityControlSystem.h
-    InputSystem.h
     OutOfBoundsSystem.h
 )
 

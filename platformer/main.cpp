@@ -11,13 +11,7 @@ std::string gResourcePath = "../assets/";
 std::string gExecutablePath;
 }
 
-#define COMPONENTS                                                                             \
-    ECSEngine::LocationComponent, ECSEngine::MovementComponent, ECSEngine::CollisionComponent, \
-        ECSEngine::SpriteComponent, ECSEngine::SpawnComponent, ECSEngine::CameraComponent,     \
-        ECSEngine::CameraFollower, ECSEngine::InputComponent, ECSEngine::GravityComponent,     \
-        ECSEngine::CameraShake, ECSEngine::ScoreComponent, ECSEngine::RespawnComponent, \
-        ECSEngine::PhysicsComponent
-using Engine = ECSEngine::ECSEngine<COMPONENTS>;
+using Engine = ECSEngine::ECSEngine<ROLLING_GAME_COMPONENTS>;
 
 int main(int argc, char* argv[]) {
     std::error_code pathError;
