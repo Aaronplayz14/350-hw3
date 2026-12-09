@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <SFML/Graphics.hpp>
+#include <SFML/OpenGL.hpp>
 
 #include "Scene.h"
 #include "InputComponent.h"
@@ -39,8 +40,77 @@ public:
     }
 };
 
-/** The engine owns the window and scene stack. AddScene is applied after the
- * current frame so systems may request a transition safely while running. */
+//-----------------------------------------------------------------------
+/**
+ * @brief Applies one scene's viewport for a single scene draw pass.
+ *
+ * The scope clips drawing to the scene's pixel rectangle with an OpenGL
+ * scissor box and installs an SFML view that keeps absolute window-pixel
+ * coordinates. Its destructor restores the previous view and scissor state so
+ * the next scene starts from a clean render state.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+class SceneViewportScope {
+public:
+    SceneViewportScope(sf::RenderWindow& window, const WindowManager& windowManager)
+        : mWindow(window), mPreviousView(window.getView()),
+          mScissorWasEnabled(glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE) {
+        glGetIntegerv(GL_SCISSOR_BOX, mPreviousScissor);
+
+        const sf::IntRect viewport = windowManager.GetSceneViewportPixels();
+        const int windowHeight = static_cast<int>(window.getSize().y);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(viewport.position.x,
+                  windowHeight - viewport.position.y - viewport.size.y,
+                  viewport.size.x, viewport.size.y);
+
+        // Keep absolute window-pixel drawing coordinates, but map and clip
+        // them to the scene's normalized viewport.
+        window.setView(windowManager.GetSceneView());
+    }
+
+    SceneViewportScope(const SceneViewportScope&) = delete;
+    SceneViewportScope& operator=(const SceneViewportScope&) = delete;
+
+    ~SceneViewportScope() {
+        mWindow.setView(mPreviousView);
+        glScissor(mPreviousScissor[0], mPreviousScissor[1],
+                  mPreviousScissor[2], mPreviousScissor[3]);
+        if (mScissorWasEnabled)
+            glEnable(GL_SCISSOR_TEST);
+        else
+            glDisable(GL_SCISSOR_TEST);
+    }
+
+private:
+    sf::RenderWindow& mWindow;
+    sf::View mPreviousView;
+    GLint mPreviousScissor[4]{};
+    bool mScissorWasEnabled;
+};
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
+
+//-----------------------------------------------------------------------
+/**
+ * @brief Owns the shared window and the scene stack.
+ *
+ * Only the top scene runs and draws. Scenes request transitions through
+ * AddScene/PopScene; those changes are queued and applied between frames so a
+ * system can safely request a transition while it is running. Input state is
+ * broadcast to every scene, including scenes below the top one, so a paused
+ * scene does not resume with stale held keys.
+ *
+ * Implemented with the help of AI.
+ */
+//-----------------------------------------------------------------------
 template <typename... Components>
 class ECSEngine final : public EngineView<Components...> {
 public:
@@ -56,6 +126,15 @@ public:
     }
     ~ECSEngine() override = default;
 
+    //-------------------------------------------------------------------
+    /**
+     * @brief Runs the window/event loop at the engine's fixed 30 FPS.
+     *
+     * Each frame snapshots input, applies queued scene changes, clears the
+     * window, runs and draws only the top scene, applies any new scene
+     * changes, draws debug overlays, and presents the frame exactly once.
+     */
+    //-------------------------------------------------------------------
     void Run() {
         while (mWindow->isOpen()) {
             if (!ProcessEvents()) break;
@@ -64,16 +143,22 @@ public:
             // Match the backdrop's solid sky colour so any brief uncovered
             // edge never flashes black (especially on zoomed-out courses).
             mWindow->clear(sf::Color(195, 227, 255));
-            if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
+            {
+                SceneViewportScope viewport(*mWindow, mScenes.back()->GetWindowManager());
+                if (mScenes.back()->DoOneFrame(this) == kSceneDone) ++mPendingPops;
+            }
             ApplySceneChanges();
             DebugDraw();
             mWindow->display();
         }
     }
 
+    /// @brief Returns the top scene, or null when the stack is empty.
+    /// @note The returned shared_ptr extends the scene's lifetime if retained.
     std::shared_ptr<SceneView<Components...>> GetScene() override {
         return mScenes.empty() ? nullptr : mScenes.back();
     }
+    /// @brief Creates a scene with its own managers and shares the engine window.
     std::shared_ptr<SceneView<Components...>> MakeScene() override {
         return std::make_shared<ECSScene<Components...>>(mWindow);
     }
@@ -83,20 +168,39 @@ public:
     EntityManager<Components...>& GetEntityManager() override { return RequireScene()->GetEntityManager(); }
     SpriteManager& GetSpriteManager() override { return RequireScene()->GetSpriteManager(); }
     WindowManager& GetWindowManager() override { return RequireScene()->GetWindowManager(); }
+    //-------------------------------------------------------------------
+    /**
+     * @brief Queues a scene push for the next scene-change application point.
+     * @param scene Scene to push; null values are ignored.
+     */
+    //-------------------------------------------------------------------
     void AddScene(std::shared_ptr<SceneView<Components...>> scene) override {
         if (scene) mNewScenes.push_back(std::move(scene));
     }
+    /// @brief Queues one scene pop; pops are applied before pending pushes.
     void PopScene() override { ++mPendingPops; }
+    /// @brief Returns the top scene's sound manager, or the engine fallback.
     SoundManager& GetSoundManager() override {
         return mScenes.empty() ? mSoundManager : mScenes.back()->GetSoundManager();
     }
 
 private:
+    //-------------------------------------------------------------------
+    /**
+     * @brief Returns the top/queued scene required by legacy manager access.
+     * @throws std::logic_error when no scene has been created or queued.
+     */
+    //-------------------------------------------------------------------
     std::shared_ptr<SceneView<Components...>> RequireScene() const {
         if (!mScenes.empty()) return mScenes.back();
         if (!mNewScenes.empty()) return mNewScenes.back();
         throw std::logic_error("Create and add a scene before requesting its managers");
     }
+    //-------------------------------------------------------------------
+    /**
+     * @brief Applies pending pops first, then pending pushes, between frames.
+     */
+    //-------------------------------------------------------------------
     void ApplySceneChanges() {
         while (mPendingPops > 0 && !mScenes.empty()) {
             mScenes.pop_back();
@@ -106,6 +210,12 @@ private:
         for (auto& scene : mNewScenes) mScenes.push_back(std::move(scene));
         mNewScenes.clear();
     }
+    //-------------------------------------------------------------------
+    /**
+     * @brief Updates input state for every scene and drains window events.
+     * @return false when the window closed or should stop running.
+     */
+    //-------------------------------------------------------------------
     bool ProcessEvents() {
         // Remember this frame's starting key state before applying new events,
         // so systems can detect a fresh press with keydown && !lastKeydown.
@@ -137,6 +247,13 @@ private:
         }
         return mWindow->isOpen();
     }
+    //-------------------------------------------------------------------
+    /**
+     * @brief Broadcasts one key transition to every scene's input components.
+     * @param scancode SFML scan code to update.
+     * @param down true for key-down, false for key-up.
+     */
+    //-------------------------------------------------------------------
     void SetKeyState(sf::Keyboard::Scancode scancode, bool down) {
         const int code = static_cast<int>(scancode);
         if (code < 0 || code >= static_cast<int>(sf::Keyboard::ScancodeCount)) return;
@@ -156,6 +273,7 @@ private:
             }
         }
     }
+    /// @brief Hook for optional engine debug overlays; currently empty.
     void DebugDraw() {}
 
     std::shared_ptr<sf::RenderWindow> mWindow;

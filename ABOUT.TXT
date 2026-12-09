@@ -1,0 +1,87 @@
+CMPUT 350 - Project 3
+============================
+
+Gravity Shift is a 2D physics-based platform game. The player tilts gravity to
+roll a ball through ten courses and reach each goal flag. The game has a title
+screen, course selection, gameplay, and pause scenes. Its engine uses an ECS,
+an atlas-backed animated sprite system, parallax layers, and fragment shaders.
+
+Team contributions
+------------------
+Aaron Chiu (Aaronplayz14)
+- Implemented the scene stack, per-scene managers, queued transitions, input
+  updates, scene viewports, and coordinate conversion support.
+- Implemented the atlas registration and batched vertex-array sprite system,
+  animation, parallax, shader integration, and HUD presentation.
+- Implemented gravity controls, ball movement and rotation, collision response,
+  spring launches, camera follow, avatar behavior, damage/respawn, and course
+  completion effects and flow.
+- Implemented the title, course-select, and pause screens, gameplay sound
+  integration, asset lookup, build asset copying, and project documentation.
+- Added the all-courses-complete prompt and interactive ending screen with
+  recurring confetti, a controllable bouncing avatar, and a return to courses.
+
+Travis Lee (Trav337)
+- Added the background and middleground assets and the combined sprite atlas
+  with its `atlas.json` metadata.
+- Added parallax-aware world-to-window conversion and version-2 course-map
+  loading.
+- Created courses 2 through 9, their dictionary entries, and build-copy rules.
+- Adjusted sloped-tile collision and retained velocity behavior.
+- Integrated course work through the shared branch and pull requests.
+
+Shared work
+-----------
+Physics tuning, collision behavior, camera behavior, course layout, and final
+gameplay integration include contributions from both team members. Travis
+authored the course maps; Aaron integrated them with the engine and gameplay.
+
+Code carried forward from Project 2
+-----------------------------------
+Project 3 continues the HW2 codebase. It reuses and adapts the ECS component
+storage and entity manager, math utilities, input and keyboard components,
+movement and gravity systems, collision handling, camera behavior, and sound
+manager. The engine also retains HW2's score, spawn, and input systems for
+compatibility, although those systems are not installed in the current game
+scenes. The scene stack, per-scene manager ownership, atlas-based batched
+sprites, shaders, menus, course-map loader, and Gravity Shift gameplay were
+added or substantially expanded for HW3.
+
+A source comparison found 3,233 identical line occurrences across the 38
+engine files that exist under the same names in both projects. That is about
+76% of the lines in those matching HW3 files. It does not count adapted code
+or code moved to new or differently named files, and it is not a percentage
+of the whole project.
+
+AI and other resources
+----------------------
+Aaron used OpenAI Codex for implementation and documentation assistance on
+major engine, sprite, shader, menu, physics, camera, spring, particle, audio,
+asset, and documentation sections. The AI attribution comments mark major
+sections where this assistance was used. They do not attribute AI assistance
+to Travis or attempt to identify authorship within shared code.
+
+The project began from the University of Alberta CMPUT 350 course starter code.
+It uses SFML 3.1.0 and its bundled or fetched dependencies. Their license files
+are retained with the project. The game also uses the supplied course maps and
+Kenney graphics/audio assets. Travis contributed `assets/atlas.png` and
+`assets/atlas.json`; the semantic sprite catalog was prepared with AI
+assistance.
+
+Implementation notes
+--------------------
+- `README.md` contains build instructions, controls, gameplay details, and
+  links to the resource documentation.
+- `docs/RESOURCE_USAGE.md` describes manager ownership, resource lifetimes,
+  scene behavior, coordinate spaces, systems, sprites, shaders, sounds, and
+  map loading.
+- Each scene owns its entity, system, window, sprite, shader, and sound
+  managers. The engine owns and shares the render window and applies queued
+  scene changes between frames.
+- Systems are owned by their scene and execute in insertion order. Systems
+  borrow the engine and scene views only for the duration of `Run()`.
+- Sprite IDs, shader pointers, sound references, and component references are
+  manager- or scene-local. Do not use a handle after its owner is destroyed or
+  with another scene's manager.
+- Simulation and animation values are tuned for a 30 FPS update rate.
+- Course completion state is kept in memory and resets when the game exits.

@@ -12,17 +12,42 @@
 
 namespace RollingGame {
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Sprite and collision data associated with one course-map symbol.
+ *
+ * `texture` is resolved relative to the game's asset path. `source` selects
+ * pixels from that image, and `collision` gives the tile-local collision
+ * rectangle used when the course entities are created.
+ */
+//-----------------------------------------------------------------------
 struct CourseTileDefinition {
     std::string texture;
     ECSEngine::Rect source;
     ECSEngine::Rect collision;
 };
 
+//-----------------------------------------------------------------------
+/**
+ * @brief One non-empty tile and its world-space top-left position.
+ *
+ * `symbol` indexes the owning CourseMap's dictionary. The record contains
+ * values only and does not own sprites or entity resources.
+ */
+//-----------------------------------------------------------------------
 struct CourseTile {
     char symbol;
     ECSEngine::Point2D position;
 };
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Parsed version-2 course geometry and spawn/goal markers.
+ *
+ * The loader returns this structure by value. Terrain positions are in world
+ * coordinates, and `bottom` is the lower edge used by out-of-bounds recovery.
+ */
+//-----------------------------------------------------------------------
 struct CourseMap {
     ECSEngine::Point2D origin;
     ECSEngine::Point2D tileSize;
@@ -35,6 +60,22 @@ struct CourseMap {
     std::vector<CourseTile> terrain;
 };
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Reads a version-2 dictionary map and returns its course data.
+ *
+ * A dictionary line defines a tile symbol, image path, source rectangle, and
+ * local collision rectangle. Map rows use those symbols, `.` for empty space,
+ * `P` for the player marker, and `F` for the goal marker. The legacy spelling
+ * `atlus.png` is normalized to `atlas.png` while reading.
+ *
+ * @param path Path to the map file.
+ * @return Owning value containing the map dictionary, terrain, bounds, and
+ *         player and goal positions.
+ * @throws std::runtime_error when the file, header, dictionary, grid, or
+ *         required markers are missing or malformed.
+ */
+//-----------------------------------------------------------------------
 inline CourseMap LoadCourseMap(const std::string& path) {
     using ECSEngine::Point2D;
 

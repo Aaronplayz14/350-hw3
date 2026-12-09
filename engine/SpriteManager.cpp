@@ -7,6 +7,25 @@ namespace ECSEngine {
 
 SpriteManager::SpriteManager() = default;
 
+//-----------------------------------------------------------------------
+/**
+ * @brief Packs a source image rectangle into the shared atlas.
+ *
+ * The first registration allocates the 2048x2048 atlas and disables smoothing.
+ * Source images are cached by path, duplicate path/rectangle requests reuse an
+ * existing SpriteID, and the source pixels are copied so the file can be
+ * closed immediately.
+ *
+ * Implemented with the help of AI.
+ *
+ * @param texturePath Source image path.
+ * @param sourceRect Source pixel rectangle; nonpositive size selects the image.
+ * @return Stable sprite id owned by this manager.
+ * @throws std::runtime_error for a failed atlas/image allocation or copy.
+ * @throws std::out_of_range for a rectangle outside the source image.
+ * @throws std::length_error when the sprite or atlas is too large.
+ */
+//-----------------------------------------------------------------------
 SpriteID SpriteManager::RegisterTexture(const std::string& texturePath, const Rect& sourceRect) {
     if (mRects.empty()) {
         if (!mTexture.resize({kAtlasSize, kAtlasSize}))
@@ -68,11 +87,15 @@ SpriteID SpriteManager::RegisterTexture(const std::string& texturePath, const Re
     return id;
 }
 
+/// @brief Returns a mutable manager-owned sprite for an id.
+/// @throws std::out_of_range when the id is not registered.
 sf::Sprite& SpriteManager::GetSprite(SpriteID id) {
     if (!IsValid(id)) throw std::out_of_range("SpriteManager: invalid SpriteID");
     return *mSprites[id];
 }
 
+/// @brief Returns the atlas rectangle for an id.
+/// @throws std::out_of_range when the id is not registered.
 const sf::IntRect& SpriteManager::GetTextureRect(SpriteID id) const {
     if (!IsValid(id)) throw std::out_of_range("SpriteManager: invalid SpriteID");
     return mRects[id];
